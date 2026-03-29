@@ -1,0 +1,113 @@
+:root {
+  --bg-primary: rgb(41, 44, 51);
+  --bg-secondary: rgb(41, 44, 51);
+  --bg-tertiary: #0f3460;
+  --bg-hover: #3a3d47;
+  --text-primary: #ffffff;
+  --text-secondary: rgb(145, 146, 167);
+  --text-muted: #606070;
+  --accent: #53a8b6;
+  --border: #000000;
+  --focus-border: #53a8b6;
+  --selected-bg: #3a3d47;
+  --status-bg: rgb(41, 44, 51);
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen,
+    Ubuntu, Cantarell, sans-serif;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  overflow: hidden;
+  user-select: none;
+}
+
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+
+.panes {
+  display: grid;
+  grid-template-columns: 200px 350px 1fr;
+  flex: 1;
+  overflow: hidden;
+}
+
+.pane {
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.pane:last-child {
+  border-right: none;
+}
+
+.pane.focused {
+  border-color: var(--border);
+}
+
+.pane-header {
+  padding: 8px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--text-secondary);
+  background: var(--bg-secondary);
+  border-bottom: 1px solid var(--border);
+}
+
+.folder-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 4px;
+}
+
+.folder-item {
+  padding: 6px 12px;
+  font-size: 13px;
+  cursor: pointer;
+  color: var(--text-secondary);
+}
+
+.folder-item:hover {
+  background: var(--bg-hover);
+}
+
+.folder-item.selected {
+  background: var(--selected-bg);
+  color: var(--text-primary);
+  border-radius: 4px;
+}
+
+.empty-state {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+.status-bar {
+  display: flex;
+  gap: 24px;
+  padding: 4px 16px;
+  background: var(--status-bg);
+  border-top: 1px solid var(--border);
+  font-size: 11px;
+  color: var(--text-muted);
+  font-family: ui-monospace, "SF Mono", Menlo, Monaco, monospace;
+  height: 28px;
+  align-items: center;
+}

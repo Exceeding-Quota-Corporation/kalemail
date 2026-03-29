@@ -1,0 +1,8 @@
+[workspace]
+members = [
+    "src-tauri",
+    "crates/kalemail-core",
+    "crates/kalemail-provider",
+    "crates/kalemail-store",
+]
+resolver = "2"

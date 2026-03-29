@@ -1,0 +1,27 @@
+[package]
+name = "kalemail-app"
+version = "0.1.0"
+description = "A fast, keyboard-first email client"
+authors = ["Kyle Kirwan"]
+edition = "2021"
+
+[lib]
+name = "kalemail_app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-opener = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+kalemail-core = { path = "../crates/kalemail-core" }
+kalemail-provider = { path = "../crates/kalemail-provider" }
+kalemail-store = { path = "../crates/kalemail-store" }
+tokio = { version = "1", features = ["full"] }
+thiserror = "2"
+anyhow = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
