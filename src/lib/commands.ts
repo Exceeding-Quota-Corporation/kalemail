@@ -60,6 +60,16 @@ export const commands = {
       invoke<Envelope[]>("search_messages", { query })
     ),
 
+  getSetting: (key: string) =>
+    traced("get_setting", { key }, () =>
+      invoke<string | null>("get_setting", { key })
+    ),
+
+  setSetting: (key: string, value: string) =>
+    traced("set_setting", { key, value }, () =>
+      invoke<void>("set_setting", { key, value })
+    ),
+
   addAccount: (params: {
     displayName: string;
     email: string;

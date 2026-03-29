@@ -58,7 +58,7 @@ impl MailProvider for ImapSmtpProvider {
     ) -> Result<Vec<Envelope>, ProviderError> {
         let mut session = connect(&self.imap_config).await?;
         let (mut envelopes, _uid_validity) =
-            imap::fetch_envelopes(&mut session, folder, &self.account_id, 0, 0).await?;
+            imap::fetch_envelopes(&mut session, folder, &self.account_id, 0, 50, |_, _| {}).await?;
         let _ = session.logout().await;
 
         // Sort by date descending and apply pagination

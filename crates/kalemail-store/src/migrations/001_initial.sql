@@ -117,3 +117,12 @@ CREATE TRIGGER IF NOT EXISTS bodies_ad AFTER DELETE ON bodies BEGIN
     INSERT INTO bodies_fts(bodies_fts, rowid, text_body)
     VALUES ('delete', old.envelope_id, old.text_body);
 END;
+
+-- App settings (key-value)
+CREATE TABLE IF NOT EXISTS settings (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+
+-- Default settings
+INSERT OR IGNORE INTO settings (key, value) VALUES ('max_sync_messages', '500');

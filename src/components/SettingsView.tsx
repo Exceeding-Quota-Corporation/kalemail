@@ -1,4 +1,4 @@
-import { createSignal } from "solid-js";
+import { createSignal, onMount } from "solid-js";
 import { setView } from "../stores/uiStore";
 import { commands } from "../lib/commands";
 import { loadFolders } from "../stores/mailStore";
@@ -6,6 +6,18 @@ import { loadFolders } from "../stores/mailStore";
 type Security = "starttls" | "tls" | "none";
 
 export default function SettingsView() {
+  const [maxMessages, setMaxMessages] = createSignal(500);
+
+  onMount(async () => {
+    const val = await commands.getSetting("max_sync_messages");
+    if (val) setMaxMessages(parseInt(val) || 500);
+  });
+
+  const handleMaxMessagesChange = async (value: number) => {
+    setMaxMessages(value);
+    await commands.setSetting("max_sync_messages", value.toString());
+  };
+
   const [host, setHost] = createSignal("127.0.0.1");
   const [port, setPort] = createSignal(1143);
   const [username, setUsername] = createSignal("");
@@ -181,6 +193,32 @@ export default function SettingsView() {
               >
                 {addStatus() === "adding" ? "Adding..." : "Add Account"}
               </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-section">
+          <h3 class="settings-section-title">Sync</h3>
+          <p class="settings-description">
+            Maximum number of messages to sync per folder.
+          </p>
+
+          <div class="form">
+            <div class="form-row">
+              <label class="form-label">Messages per folder</label>
+              <div class="form-radio-group">
+                {[100, 250, 500, 1000, 2500].map((n) => (
+                  <label class="form-radio">
+                    <input
+                      type="radio"
+                      name="maxMessages"
+                      checked={maxMessages() === n}
+                      onChange={() => handleMaxMessagesChange(n)}
+                    />
+                    <span>{n.toLocaleString()}</span>
+                  </label>
+                ))}
+              </div>
             </div>
           </div>
         </div>

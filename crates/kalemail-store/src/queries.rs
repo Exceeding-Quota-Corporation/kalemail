@@ -197,6 +197,46 @@ impl Store {
         })
     }
 
+    pub fn get_setting(&self, key: &str) -> Result<Option<String>, StoreError> {
+        self.with_conn(|conn| {
+            let mut stmt = conn.prepare("SELECT value FROM settings WHERE key = ?1")?;
+            let value = stmt
+                .query_row(rusqlite::params![key], |row| row.get::<_, String>(0))
+                .ok();
+            Ok(value)
+        })
+    }
+
+    pub fn set_setting(&self, key: &str, value: &str) -> Result<(), StoreError> {
+        self.with_conn(|conn| {
+            conn.execute(
+                "INSERT INTO settings (key, value) VALUES (?1, ?2)
+                 ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                rusqlite::params![key, value],
+            )?;
+            Ok(())
+        })
+    }
+
+    pub fn get_max_sync_messages(&self) -> u32 {
+        self.get_setting("max_sync_messages")
+            .ok()
+            .flatten()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(500)
+    }
+
+    pub fn envelope_count_for_folder(&self, folder_id: i64) -> Result<u32, StoreError> {
+        self.with_conn(|conn| {
+            let count: u32 = conn.query_row(
+                "SELECT COUNT(*) FROM envelopes WHERE folder_id = ?1",
+                rusqlite::params![folder_id],
+                |row| row.get(0),
+            )?;
+            Ok(count)
+        })
+    }
+
     // ---- Read methods ----
 
     pub fn list_folders(&self) -> Result<Vec<Folder>, StoreError> {

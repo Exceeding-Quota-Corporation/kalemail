@@ -42,79 +42,77 @@ pub async fn list_folders(
     Ok(folders)
 }
 
-/// Fetch envelope metadata for messages in a folder.
-/// Returns envelopes for UIDs above `since_uid` (0 = fetch all).
-pub async fn fetch_envelopes(
+/// Fetch envelope metadata for messages in a folder in batches,
+/// from newest to oldest, up to `max_messages` total.
+/// Calls `on_progress(fetched_so_far, total_on_server)` after each batch.
+pub async fn fetch_envelopes<F>(
     session: &mut ImapSession,
     folder: &str,
     account_id: &str,
     folder_id: i64,
-    since_uid: u32,
-) -> Result<(Vec<Envelope>, Option<u32>), ProviderError> {
+    max_messages: u32,
+    mut on_progress: F,
+) -> Result<(Vec<Envelope>, Option<u32>), ProviderError>
+where
+    F: FnMut(u32, u32),
+{
     let mailbox = session
         .select(folder)
         .await
         .map_err(|e| ProviderError::Imap(format!("SELECT {} failed: {}", folder, e)))?;
 
     let uid_validity = mailbox.uid_validity;
+    let total = mailbox.exists;
 
     debug!(
         "SELECT {}: exists={}, uid_validity={:?}",
-        folder, mailbox.exists, uid_validity
+        folder, total, uid_validity
     );
 
-    if mailbox.exists == 0 {
+    if total == 0 {
+        on_progress(0, 0);
         return Ok((vec![], uid_validity));
     }
 
-    let max_fetch = 50usize;
+    let batch_size = 50u32;
+    let limit = max_messages.min(total);
+    let mut all_envelopes = Vec::new();
+    let mut cursor = total; // sequence number cursor, starts at the end
 
-    let fetches: Vec<_> = if since_uid > 0 {
-        // Incremental: fetch UIDs above the high-water mark
-        let uid_range = format!("{}:*", since_uid + 1);
-        session
-            .uid_fetch(&uid_range, "(UID FLAGS ENVELOPE RFC822.SIZE)")
-            .await
-            .map_err(|e| ProviderError::Imap(format!("UID FETCH failed: {}", e)))?
-            .try_collect()
-            .await
-            .map_err(|e| ProviderError::Imap(format!("UID FETCH stream failed: {}", e)))?
-    } else {
-        // Fetch the last N messages by sequence number (most recent in the mailbox)
-        let start = if mailbox.exists as usize > max_fetch {
-            mailbox.exists as usize - max_fetch + 1
-        } else {
-            1
-        };
-        let seq_range = format!("{}:{}", start, mailbox.exists);
+    while (all_envelopes.len() as u32) < limit && cursor > 0 {
+        let remaining = limit - all_envelopes.len() as u32;
+        let fetch_count = batch_size.min(remaining).min(cursor);
+        let start = cursor - fetch_count + 1;
+        let seq_range = format!("{}:{}", start, cursor);
 
-        debug!("Fetching seq {}:{} from {} ({} exist)", start, mailbox.exists, folder, mailbox.exists);
+        debug!("Fetching seq {} from {} ({}/{} of {})", seq_range, folder, all_envelopes.len(), limit, total);
 
-        session
+        let fetches: Vec<_> = session
             .fetch(&seq_range, "(UID FLAGS ENVELOPE RFC822.SIZE)")
             .await
             .map_err(|e| ProviderError::Imap(format!("FETCH failed: {}", e)))?
             .try_collect()
             .await
-            .map_err(|e| ProviderError::Imap(format!("FETCH stream failed: {}", e)))?
-    };
+            .map_err(|e| ProviderError::Imap(format!("FETCH stream failed: {}", e)))?;
 
-    let mut envelopes = Vec::new();
-
-    for fetch in &fetches {
-        if let Some(envelope) = parse_envelope(fetch, account_id, folder_id) {
-            envelopes.push(envelope);
+        for fetch in &fetches {
+            if let Some(envelope) = parse_envelope(fetch, account_id, folder_id) {
+                all_envelopes.push(envelope);
+            }
         }
+
+        on_progress(all_envelopes.len() as u32, total);
+        cursor = start.saturating_sub(1);
     }
 
     debug!(
         "Fetched {} envelopes from {} (uid_validity={:?})",
-        envelopes.len(),
+        all_envelopes.len(),
         folder,
         uid_validity,
     );
 
-    Ok((envelopes, uid_validity))
+    Ok((all_envelopes, uid_validity))
 }
 
 /// Fetch the full body of a single message by UID.

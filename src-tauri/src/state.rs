@@ -156,7 +156,13 @@ impl AppState {
                         .await
                         {
                             error!("Sync error for {}/{}: {}", sync_account_id, folder, e);
-                            let _ = app_handle.emit("sync-status", "error");
+                            let err_name = store.list_folders().ok()
+                                .and_then(|fs| fs.iter().find(|f| f.path == folder).map(|f| f.name.clone()))
+                                .unwrap_or_else(|| folder.clone());
+                            crate::sync_event::emit(&app_handle, crate::sync_event::SyncEvent::Error {
+                                folder: err_name,
+                                message: e.to_string(),
+                            });
                         }
                     }
                     _ => {}
@@ -176,7 +182,16 @@ async fn do_incremental_sync(
     use kalemail_provider::imap_smtp::connection::connect;
     use kalemail_provider::imap_smtp::imap;
 
-    let _ = app_handle.emit("sync-status", "syncing");
+    // Find display name for this folder
+    let all_folders = store.list_folders()?;
+    let folder_name = all_folders.iter()
+        .find(|f| f.path == folder_path)
+        .map(|f| f.name.clone())
+        .unwrap_or_else(|| folder_path.to_string());
+
+    crate::sync_event::emit(app_handle, crate::sync_event::SyncEvent::Start {
+        folder: folder_name.clone(),
+    });
 
     let mut session = connect(imap_config).await?;
 
@@ -202,9 +217,10 @@ async fn do_incremental_sync(
     };
     let folder_id = folder.id;
 
-    // Fetch envelopes
+    // Fetch envelopes (background sync uses the configured limit)
+    let max_messages = store.get_max_sync_messages();
     let (envelopes, _uid_validity) =
-        imap::fetch_envelopes(&mut session, folder_path, account_id, folder_id, 0).await?;
+        imap::fetch_envelopes(&mut session, folder_path, account_id, folder_id, max_messages, |_, _| {}).await?;
 
     let _ = session.logout().await;
 
@@ -232,7 +248,10 @@ async fn do_incremental_sync(
     store.update_folder_counts(folder_id)?;
 
     info!("Synced {} envelopes for {}/{}", new_count, account_id, folder_path);
-    let _ = app_handle.emit("sync-status", "idle");
+    crate::sync_event::emit(app_handle, crate::sync_event::SyncEvent::Done {
+        folder: folder_name,
+        count: new_count as u32,
+    });
     let _ = app_handle.emit("new-mail", folder_path);
 
     Ok(())

@@ -2,6 +2,7 @@ mod commands;
 mod error;
 mod keychain;
 mod state;
+mod sync_event;
 
 use state::AppState;
 use tauri::Manager;
@@ -30,6 +31,8 @@ pub fn run() {
             commands::compose::send_message,
             commands::search::search_messages,
             commands::sync::sync_folder,
+            commands::sync::get_setting,
+            commands::sync::set_setting,
             commands::accounts::add_account,
             commands::accounts::test_connection,
         ])

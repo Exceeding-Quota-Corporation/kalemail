@@ -1,7 +1,7 @@
 import { onMount, For, Show, Switch, Match } from "solid-js";
 import { mailState, loadFolders, selectFolder, selectEnvelope, refreshCurrentFolder } from "./stores/mailStore";
-import { uiState, setActivePane, setSyncStatus } from "./stores/uiStore";
-import { onNewMail, onSyncStatus } from "./lib/events";
+import { uiState, isSyncing, setActivePane, handleSyncEvent } from "./stores/uiStore";
+import { onNewMail, onSyncEvent } from "./lib/events";
 import { initKeyboardHandler } from "./keyboard/handler";
 import CommandPalette from "./components/CommandPalette";
 import SettingsView from "./components/SettingsView";
@@ -15,8 +15,8 @@ function App() {
       await refreshCurrentFolder();
     });
 
-    onSyncStatus((status) => {
-      setSyncStatus(status);
+    onSyncEvent((event) => {
+      handleSyncEvent(event);
     });
   });
 
@@ -39,7 +39,12 @@ function App() {
           <span>Enter open</span>
           <span>Esc back</span>
         </Show>
-        <span class="status-sync">{uiState.syncStatus}</span>
+        <span class="status-sync">
+          <Show when={isSyncing()}>
+            <span class="sync-dot" />
+          </Show>
+          {isSyncing() ? uiState.syncText : ""}
+        </span>
       </div>
 
       <CommandPalette />
