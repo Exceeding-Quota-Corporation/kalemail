@@ -15,6 +15,7 @@ interface ComposeState {
   bcc: Address[];
   subject: string;
   body: string;
+  quotedBody: string | null;
   inReplyTo: string | null;
   references: string[];
   isSending: boolean;
@@ -29,6 +30,7 @@ const emptyState: ComposeState = {
   bcc: [],
   subject: "",
   body: "",
+  quotedBody: null,
   inReplyTo: null,
   references: [],
   isSending: false,
@@ -38,8 +40,27 @@ const [state, setState] = createStore<ComposeState>({ ...emptyState });
 
 export const composeState = state;
 
+// In-memory drafts keyed by inReplyTo message ID
+const drafts = new Map<string, string>();
+
 function reset() {
   setState({ ...emptyState });
+}
+
+export function saveDraftAndClose() {
+  if (state.isComposing && state.body.trim() && state.inReplyTo) {
+    drafts.set(state.inReplyTo, state.body);
+  }
+  reset();
+}
+
+export function getDraft(inReplyTo: string | null): string {
+  if (!inReplyTo) return "";
+  return drafts.get(inReplyTo) ?? "";
+}
+
+export function clearDraft(inReplyTo: string | null) {
+  if (inReplyTo) drafts.delete(inReplyTo);
 }
 
 function deriveAccountId(): string {
@@ -60,6 +81,7 @@ export function startCompose() {
 
 export function startReply(message: Message) {
   const env = message.envelope;
+  const draft = getDraft(env.message_id);
   reset();
   setState({
     isComposing: true,
@@ -67,7 +89,8 @@ export function startReply(message: Message) {
     accountId: env.account_id,
     to: env.from ? [{ name: env.from.name, addr: env.from.addr }] : [],
     subject: env.subject?.startsWith("Re: ") ? env.subject : `Re: ${env.subject ?? ""}`,
-    body: quoteText(message),
+    body: draft,
+    quotedBody: quoteText(message),
     inReplyTo: env.message_id,
     references: env.message_id ? [env.message_id] : [],
   });
@@ -97,6 +120,7 @@ export async function startReplyAll(message: Message) {
     (a) => isNotSelf(a) && a.addr.toLowerCase() !== originalSenderAddr
   );
 
+  const draft = getDraft(env.message_id);
   reset();
   setState({
     isComposing: true,
@@ -105,7 +129,8 @@ export async function startReplyAll(message: Message) {
     to,
     cc,
     subject: env.subject?.startsWith("Re: ") ? env.subject : `Re: ${env.subject ?? ""}`,
-    body: quoteText(message),
+    body: draft,
+    quotedBody: quoteText(message),
     inReplyTo: env.message_id,
     references: env.message_id ? [env.message_id] : [],
   });
@@ -143,16 +168,21 @@ export async function sendCompose() {
   showFlash("Sending...", "sending", 0);
 
   try {
+    const fullBody = state.quotedBody
+      ? state.body + "\n" + state.quotedBody
+      : state.body;
+
     await commands.sendMessage({
       accountId: state.accountId,
       to: state.to,
       cc: state.cc,
       bcc: state.bcc,
       subject: state.subject,
-      body: state.body,
+      body: fullBody,
       inReplyTo: state.inReplyTo ?? undefined,
       references: state.references,
     });
+    clearDraft(state.inReplyTo);
     reset();
     showFlash("Message sent", "success");
   } catch (e) {
@@ -162,6 +192,7 @@ export async function sendCompose() {
 }
 
 export function cancelCompose() {
+  clearDraft(state.inReplyTo);
   reset();
 }
 

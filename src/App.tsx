@@ -195,7 +195,7 @@ function MailView() {
               : "Reply"
             : "Message"}
         </div>
-        <Show when={composeState.isComposing} fallback={
+        <Show when={composeState.isComposing && (composeState.mode === "new" || composeState.mode === "forward")} fallback={
           <Show when={mailState.threadMessages.length > 0} fallback={
             <Show when={mailState.isLoadingMessage} fallback={
               <div class="empty-state">Select a message to read</div>

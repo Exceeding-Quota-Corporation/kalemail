@@ -346,6 +346,76 @@ body {
   color: var(--text-muted);
 }
 
+.thread-reply-textarea {
+  min-height: 120px;
+  flex: none;
+  padding-left: 16px;
+}
+
+.thread-message .thread-message-body:has(.thread-reply-textarea) {
+  padding-left: 0;
+}
+
+.thread-message .compose-footer {
+  border-top: none;
+}
+
+.inline-reply-to-summary {
+  font-size: 13px;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.inline-reply-to-summary:hover {
+  color: var(--text-secondary);
+}
+
+.inline-reply-label {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.inline-reply-cc-link {
+  font-size: 12px;
+  color: var(--text-muted);
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+.inline-reply-cc-link:hover {
+  color: var(--text-secondary);
+}
+
+.inline-reply-fields {
+  padding: 8px 0 4px 38px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.quoted-toggle {
+  display: inline-block;
+  margin: 8px 0;
+  padding: 2px 8px;
+  font-size: 12px;
+  font-family: inherit;
+  color: var(--text-muted);
+  background: var(--bg-hover);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.quoted-toggle:hover {
+  color: var(--text-secondary);
+}
+
+.quoted-text {
+  color: var(--text-muted);
+}
+
 /* Command Palette */
 .palette-backdrop {
   position: fixed;
@@ -828,7 +898,8 @@ body {
 .compose-body {
   flex: 1;
   display: flex;
-  overflow: hidden;
+  flex-direction: column;
+  overflow-y: auto;
 }
 
 .compose-textarea {
@@ -847,6 +918,11 @@ body {
 
 .compose-textarea::placeholder {
   color: var(--text-muted);
+}
+
+.compose-quoted-section {
+  padding: 0 16px 12px;
+  flex-shrink: 0;
 }
 
 .compose-error {

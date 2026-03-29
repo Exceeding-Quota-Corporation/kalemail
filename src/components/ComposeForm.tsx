@@ -7,6 +7,7 @@ import {
   sendCompose,
   cancelCompose,
 } from "../stores/composeStore";
+import { splitQuoted } from "../lib/splitQuoted";
 import AddressInput from "./AddressInput";
 
 export default function ComposeForm() {
@@ -15,6 +16,19 @@ export default function ComposeForm() {
   );
 
   const focusBody = composeState.mode === "reply" || composeState.mode === "reply-all";
+  const [showQuoted, setShowQuoted] = createSignal(false);
+
+  // Split initial body into editable + quoted parts
+  const initialSplit = splitQuoted(composeState.body);
+  const [editableText, setEditableText] = createSignal(initialSplit.original);
+  const quotedText = initialSplit.quoted;
+
+  // Keep the full body in sync (editable + quoted)
+  function handleBodyInput(value: string) {
+    setEditableText(value);
+    const full = quotedText ? value + "\n\n" + quotedText : value;
+    updateField("body", full);
+  }
 
   const canSend = () => composeState.to.length > 0 && !composeState.isSending;
 
@@ -69,11 +83,22 @@ export default function ComposeForm() {
             if (focusBody) requestAnimationFrame(() => { el.focus(); el.setSelectionRange(0, 0); });
           }}
           class="compose-textarea"
-          value={composeState.body}
-          onInput={(e) => updateField("body", e.currentTarget.value)}
+          value={editableText()}
+          onInput={(e) => handleBodyInput(e.currentTarget.value)}
           onKeyDown={(e) => e.stopPropagation()}
           placeholder="Write your message..."
         />
+        <Show when={quotedText}>
+          <div class="compose-quoted-section">
+            <Show when={!showQuoted()}>
+              <button class="quoted-toggle" onClick={() => setShowQuoted(true)}>...</button>
+            </Show>
+            <Show when={showQuoted()}>
+              <button class="quoted-toggle" onClick={() => setShowQuoted(false)}>Hide quoted text</button>
+              <pre class="message-text quoted-text">{quotedText}</pre>
+            </Show>
+          </div>
+        </Show>
       </div>
 
       <div class="compose-footer">

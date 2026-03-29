@@ -1,6 +1,7 @@
 import { createStore } from "solid-js/store";
 import type { Folder, Envelope, Message } from "../types";
 import { commands } from "../lib/commands";
+import { composeState, saveDraftAndClose } from "./composeStore";
 
 const primaryOrder: Record<string, number> = { inbox: 0, drafts: 1, sent: 2, starred: 3 };
 const dangerSet = new Set(["spam", "trash"]);
@@ -106,6 +107,11 @@ let markReadTimer: ReturnType<typeof setTimeout> | null = null;
 export async function selectEnvelope(envelopeId: number) {
   if (envelopeId === state.selectedEnvelopeId) return;
 
+  // Save draft and close compose if switching threads
+  if (composeState.isComposing) {
+    saveDraftAndClose();
+  }
+
   // Cancel pending mark-as-read from previous selection
   if (markReadTimer) {
     clearTimeout(markReadTimer);
@@ -161,6 +167,22 @@ export async function archiveSelected() {
   setState("envelopes", (prev) => prev.filter((e) => e.id !== envelopeId));
   setState("selectedEnvelopeId", nextId);
   setState("currentMessage", null);
+  setState("threadMessages", []);
+
+  // Load the thread for the next selected message
+  if (nextId !== null) {
+    const thread = await commands.getThread(nextId);
+    if (state.selectedEnvelopeId === nextId) {
+      setState("threadMessages", thread);
+      const selected = thread.find((m) => m.envelope.id === nextId) ?? thread[thread.length - 1] ?? null;
+      setState("currentMessage", selected);
+      const lastIdx = thread.length - 1;
+      const expanded = new Set<number>();
+      if (lastIdx >= 0) expanded.add(thread[lastIdx].envelope.id);
+      setState("expandedThreadIds", expanded);
+      setState("focusedThreadIndex", lastIdx);
+    }
+  }
 
   await commands.archiveMessage(envelopeId);
   await loadFolders();

@@ -438,6 +438,7 @@ impl Store {
                 )?;
 
             // Fetch all envelopes in this thread (cross-folder, same account)
+            // Deduplicate by message_id (same message can exist in multiple folders e.g. Inbox + All Mail)
             let mut stmt = conn.prepare(
                 "SELECT id, account_id, folder_id, uid, message_id, in_reply_to, thread_id, subject,
                         from_name, from_addr, to_addrs, cc_addrs, date,
@@ -445,6 +446,7 @@ impl Store {
                         preview, size_bytes
                  FROM envelopes
                  WHERE thread_id = ?1 AND account_id = ?2
+                   AND id IN (SELECT MIN(id) FROM envelopes WHERE thread_id = ?1 AND account_id = ?2 GROUP BY COALESCE(message_id, id))
                  ORDER BY date ASC",
             )?;
 
