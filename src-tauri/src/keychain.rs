@@ -16,6 +16,7 @@ pub fn get_password(account_id: &str) -> anyhow::Result<String> {
     Ok(password)
 }
 
+#[allow(dead_code)]
 pub fn delete_password(account_id: &str) -> anyhow::Result<()> {
     let entry = keyring::Entry::new(SERVICE, account_id)?;
     match entry.delete_credential() {

@@ -71,6 +71,27 @@ export async function selectEnvelope(envelopeId: number) {
   }
 }
 
+export async function archiveSelected() {
+  const envelopeId = state.selectedEnvelopeId;
+  if (envelopeId === null) return;
+
+  // Find the next message to select after archiving
+  const idx = state.envelopes.findIndex((e) => e.id === envelopeId);
+  const nextIdx = idx < state.envelopes.length - 1 ? idx + 1 : idx - 1;
+  const nextId = nextIdx >= 0 ? state.envelopes[nextIdx]?.id ?? null : null;
+
+  // Remove from local list immediately (optimistic)
+  setState("envelopes", (prev) => prev.filter((e) => e.id !== envelopeId));
+  setState("selectedEnvelopeId", nextId);
+  setState("currentMessage", null);
+
+  // Tell the backend
+  await commands.archiveMessage(envelopeId);
+
+  // Refresh folder counts
+  await loadFolders();
+}
+
 export function clearEnvelopeSelection() {
   setState("selectedEnvelopeId", null);
   setState("currentMessage", null);
@@ -78,7 +99,9 @@ export function clearEnvelopeSelection() {
 
 export async function refreshCurrentFolder() {
   if (state.selectedFolderId !== null) {
+    // Trigger a real IMAP sync, then reload from cache
+    await commands.syncFolder(state.selectedFolderId);
     await selectFolder(state.selectedFolderId);
   }
-  await loadFolders(); // refresh counts
+  await loadFolders();
 }

@@ -1,4 +1,4 @@
-import { mailState, selectFolder, selectEnvelope, clearEnvelopeSelection, refreshCurrentFolder } from "../stores/mailStore";
+import { mailState, selectFolder, selectEnvelope, clearEnvelopeSelection, refreshCurrentFolder, archiveSelected } from "../stores/mailStore";
 import { uiState, setActivePane, setView, openPalette, closePalette } from "../stores/uiStore";
 import { log } from "../lib/debug";
 
@@ -114,6 +114,10 @@ function handleKeydown(e: KeyboardEvent) {
     case "ArrowRight":
       log("keyboard", `${e.key} -> pane right`);
       movePaneRight();
+      break;
+    case "e":
+      log("keyboard", "e -> archive");
+      archiveSelected();
       break;
   }
 }

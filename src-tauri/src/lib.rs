@@ -26,8 +26,10 @@ pub fn run() {
             commands::messages::list_messages,
             commands::messages::get_message,
             commands::messages::mark_read,
+            commands::messages::archive_message,
             commands::compose::send_message,
             commands::search::search_messages,
+            commands::sync::sync_folder,
             commands::accounts::add_account,
             commands::accounts::test_connection,
         ])

@@ -176,6 +176,15 @@ impl Store {
         })
     }
 
+    pub fn delete_envelope(&self, envelope_id: i64) -> Result<(), StoreError> {
+        self.with_conn(|conn| {
+            conn.execute("DELETE FROM bodies WHERE envelope_id = ?1", rusqlite::params![envelope_id])?;
+            conn.execute("DELETE FROM attachments WHERE envelope_id = ?1", rusqlite::params![envelope_id])?;
+            conn.execute("DELETE FROM envelopes WHERE id = ?1", rusqlite::params![envelope_id])?;
+            Ok(())
+        })
+    }
+
     pub fn update_folder_counts(&self, folder_id: i64) -> Result<(), StoreError> {
         self.with_conn(|conn| {
             conn.execute(

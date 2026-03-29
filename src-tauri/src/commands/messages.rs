@@ -98,3 +98,76 @@ pub async fn mark_read(
 
     Ok(())
 }
+
+#[tauri::command]
+pub async fn archive_message(
+    state: State<'_, AppState>,
+    envelope_id: i64,
+) -> Result<(), AppError> {
+    let msg = state.store.get_message(envelope_id)?;
+    let Some(msg) = msg else {
+        return Err(AppError::Internal("Message not found".to_string()));
+    };
+
+    let envelope = &msg.envelope;
+    let folders = state.store.list_folders()?;
+
+    tracing::debug!(
+        "Archive: looking for archive folder among: {:?}",
+        folders.iter().map(|f| format!("{}({:?}, path={})", f.name, f.special_use, f.path)).collect::<Vec<_>>()
+    );
+
+    let source_folder = folders
+        .iter()
+        .find(|f| f.id == envelope.folder_id)
+        .ok_or_else(|| AppError::Internal("Source folder not found".to_string()))?;
+
+    // Find the Archive folder — prefer one named "Archive" over "All Mail"
+    // since "All Mail" is often a virtual/read-only folder (e.g. ProtonMail Bridge)
+    let archive_folder = folders
+        .iter()
+        .find(|f| {
+            let lower = f.path.to_lowercase();
+            lower == "archive"
+        })
+        .or_else(|| {
+            folders.iter().find(|f| {
+                f.special_use.as_ref().map(|s| s == &kalemail_core::SpecialUse::Archive).unwrap_or(false)
+                    && f.path.to_lowercase() != "all mail"
+            })
+        })
+        .or_else(|| {
+            // Last resort: any folder tagged as Archive
+            folders.iter().find(|f| {
+                f.special_use.as_ref().map(|s| s == &kalemail_core::SpecialUse::Archive).unwrap_or(false)
+            })
+        })
+        .ok_or_else(|| AppError::Internal("No archive folder found".to_string()))?;
+
+    tracing::info!("Archive: moving from {} to {} (path={})", source_folder.path, archive_folder.name, archive_folder.path);
+
+    let archive_path = archive_folder.path.clone();
+    let source_path = source_folder.path.clone();
+    let folder_id = source_folder.id;
+    let uid = envelope.uid;
+    let account_id = envelope.account_id.clone();
+
+    // Remove from local store immediately (optimistic)
+    state.store.delete_envelope(envelope_id)?;
+    state.store.update_folder_counts(folder_id)?;
+
+    // Move on server in background
+    let providers = state.providers.lock().await;
+    if let Some(provider) = providers.get(&account_id) {
+        let provider = provider.clone();
+        tokio::spawn(async move {
+            if let Err(e) = provider.move_message(uid, &source_path, &archive_path).await {
+                tracing::error!("Failed to archive on server: {}", e);
+            } else {
+                tracing::info!("Archived UID {} from {} to {}", uid, source_path, archive_path);
+            }
+        });
+    }
+
+    Ok(())
+}

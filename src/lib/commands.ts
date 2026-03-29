@@ -33,6 +33,11 @@ export const commands = {
       invoke<void>("mark_read", { envelopeId, isRead })
     ),
 
+  archiveMessage: (envelopeId: number) =>
+    traced("archive_message", { envelopeId }, () =>
+      invoke<void>("archive_message", { envelopeId })
+    ),
+
   sendMessage: (params: {
     accountId: string;
     to: Address[];
@@ -44,6 +49,11 @@ export const commands = {
     inReplyTo?: string;
     references: string[];
   }) => traced("send_message", params, () => invoke<void>("send_message", params)),
+
+  syncFolder: (folderId: number) =>
+    traced("sync_folder", { folderId }, () =>
+      invoke<void>("sync_folder", { folderId })
+    ),
 
   searchMessages: (query: string) =>
     traced("search_messages", { query }, () =>
