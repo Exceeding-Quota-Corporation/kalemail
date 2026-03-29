@@ -1,4 +1,4 @@
-import { createSignal, Show } from "solid-js";
+import { createSignal, createEffect, Show } from "solid-js";
 import {
   composeState,
   addRecipient,
@@ -7,31 +7,135 @@ import {
   sendCompose,
   cancelCompose,
 } from "../stores/composeStore";
+import { setThreadFocus } from "../stores/mailStore";
 import { splitQuoted } from "../lib/splitQuoted";
 import AddressInput from "./AddressInput";
 
-export default function ComposeForm() {
-  const [showCcBcc, setShowCcBcc] = createSignal(
-    composeState.cc.length > 0 || composeState.bcc.length > 0
-  );
+interface ComposeFormProps {
+  inline?: boolean;
+}
 
-  const focusBody = composeState.mode === "reply" || composeState.mode === "reply-all";
+export default function ComposeForm(props: ComposeFormProps) {
+  const inline = props.inline ?? false;
+  const isReply = composeState.mode === "reply" || composeState.mode === "reply-all";
+
+  const [showFields, setShowFields] = createSignal(
+    inline ? false : (composeState.cc.length > 0 || composeState.bcc.length > 0)
+  );
   const [showQuoted, setShowQuoted] = createSignal(false);
 
-  // Split initial body into editable + quoted parts
-  const initialSplit = splitQuoted(composeState.body);
-  const [editableText, setEditableText] = createSignal(initialSplit.original);
-  const quotedText = initialSplit.quoted;
+  // For standalone mode, split body into editable + quoted parts
+  const initialSplit = inline ? null : splitQuoted(composeState.body);
+  const [editableText, setEditableText] = createSignal(
+    inline ? composeState.body : (initialSplit?.original ?? "")
+  );
+  const quotedText = initialSplit?.quoted ?? null;
 
-  // Keep the full body in sync (editable + quoted)
-  function handleBodyInput(value: string) {
-    setEditableText(value);
-    const full = quotedText ? value + "\n\n" + quotedText : value;
-    updateField("body", full);
+  function autoResize(el: HTMLTextAreaElement) {
+    el.style.height = "auto";
+    el.style.height = el.scrollHeight + "px";
   }
 
-  const canSend = () => composeState.to.length > 0 && !composeState.isSending;
+  function handleBodyInput(value: string, el?: HTMLTextAreaElement) {
+    setEditableText(value);
+    if (inline) {
+      updateField("body", value);
+    } else {
+      const full = quotedText ? value + "\n\n" + quotedText : value;
+      updateField("body", full);
+    }
+    if (inline && el) autoResize(el);
+  }
 
+  let textareaRef: HTMLTextAreaElement | undefined;
+
+  createEffect(() => {
+    if (composeState.isComposing && textareaRef) {
+      const focusBody = inline || isReply;
+      if (focusBody) {
+        requestAnimationFrame(() => {
+          textareaRef!.focus();
+          if (inline) textareaRef!.scrollIntoView({ block: "nearest" });
+          else textareaRef!.setSelectionRange(0, 0);
+        });
+      }
+    }
+  });
+
+  const canSend = () => composeState.to.length > 0 && !composeState.isSending;
+  const toSummary = () => composeState.to.map((a) => a.name ?? a.addr).join(", ");
+
+  // --- Inline mode (reply in thread) ---
+  if (inline) {
+    return (
+      <div class="thread-message expanded compose">
+        <div class="thread-message-header">
+          <div class="thread-message-avatar">
+            <span style={{ "font-size": "14px" }}>+</span>
+          </div>
+          <div class="thread-message-from">
+            <span
+              class={showFields() ? "inline-reply-label" : "inline-reply-to-summary"}
+              onClick={() => setShowFields((v) => !v)}
+            >
+              To: {toSummary()}
+            </span>
+          </div>
+          <Show when={!showFields()}>
+            <span class="inline-reply-cc-link" onClick={() => setShowFields(true)}>
+              Cc Bcc
+            </span>
+          </Show>
+        </div>
+
+        <Show when={showFields()}>
+          <div class="inline-reply-fields" onClick={(e) => e.stopPropagation()}>
+            <AddressInput
+              label="To"
+              addresses={composeState.to}
+              onAdd={(a) => addRecipient("to", a)}
+              onRemove={(i) => removeRecipient("to", i)}
+            />
+            <AddressInput
+              label="Cc"
+              addresses={composeState.cc}
+              onAdd={(a) => addRecipient("cc", a)}
+              onRemove={(i) => removeRecipient("cc", i)}
+            />
+            <AddressInput
+              label="Bcc"
+              addresses={composeState.bcc}
+              onAdd={(a) => addRecipient("bcc", a)}
+              onRemove={(i) => removeRecipient("bcc", i)}
+            />
+          </div>
+        </Show>
+
+        <div class="thread-message-body" onClick={(e) => e.stopPropagation()}>
+          <textarea
+            ref={textareaRef}
+            class="compose-textarea thread-reply-textarea"
+            value={editableText()}
+            onInput={(e) => handleBodyInput(e.currentTarget.value, e.currentTarget)}
+            onFocus={() => setThreadFocus(-1)}
+            onKeyDown={(e) => e.stopPropagation()}
+            placeholder="Write your reply..."
+          />
+        </div>
+
+        <div class="compose-footer">
+          <button class="btn btn-primary" onClick={sendCompose} disabled={!canSend()}>
+            {composeState.isSending ? "Sending..." : "Send"}
+          </button>
+          <button class="btn btn-secondary" onClick={cancelCompose}>
+            Discard
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // --- Standalone mode (new message / forward) ---
   return (
     <div class="compose-form">
       <div class="compose-fields">
@@ -41,16 +145,16 @@ export default function ComposeForm() {
             addresses={composeState.to}
             onAdd={(a) => addRecipient("to", a)}
             onRemove={(i) => removeRecipient("to", i)}
-            autofocus={!focusBody}
+            autofocus={!isReply}
           />
-          <Show when={!showCcBcc()}>
-            <button class="compose-toggle" onClick={() => setShowCcBcc(true)}>
+          <Show when={!showFields()}>
+            <button class="compose-toggle" onClick={() => setShowFields(true)}>
               Cc Bcc
             </button>
           </Show>
         </div>
 
-        <Show when={showCcBcc()}>
+        <Show when={showFields()}>
           <AddressInput
             label="Cc"
             addresses={composeState.cc}
@@ -73,15 +177,14 @@ export default function ComposeForm() {
             value={composeState.subject}
             onInput={(e) => updateField("subject", e.currentTarget.value)}
             onKeyDown={(e) => e.stopPropagation()}
+            placeholder="Type a subject..."
           />
         </div>
       </div>
 
       <div class="compose-body">
         <textarea
-          ref={(el) => {
-            if (focusBody) requestAnimationFrame(() => { el.focus(); el.setSelectionRange(0, 0); });
-          }}
+          ref={textareaRef}
           class="compose-textarea"
           value={editableText()}
           onInput={(e) => handleBodyInput(e.currentTarget.value)}
@@ -102,11 +205,7 @@ export default function ComposeForm() {
       </div>
 
       <div class="compose-footer">
-        <button
-          class="btn btn-primary"
-          onClick={sendCompose}
-          disabled={!canSend()}
-        >
+        <button class="btn btn-primary" onClick={sendCompose} disabled={!canSend()}>
           {composeState.isSending ? "Sending..." : "Send"}
         </button>
         <button class="btn btn-secondary" onClick={cancelCompose}>

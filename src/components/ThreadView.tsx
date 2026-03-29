@@ -1,8 +1,8 @@
 import { For, Show, createEffect, createSignal } from "solid-js";
 import { mailState, toggleThreadExpand, setThreadFocus } from "../stores/mailStore";
-import { composeState, addRecipient, removeRecipient, updateField, sendCompose, cancelCompose } from "../stores/composeStore";
+import { composeState } from "../stores/composeStore";
 import { splitQuoted } from "../lib/splitQuoted";
-import AddressInput from "./AddressInput";
+import ComposeForm from "./ComposeForm";
 import Timestamp from "./Timestamp";
 import type { Message } from "../types";
 
@@ -78,102 +78,8 @@ export default function ThreadView() {
         }}
       </For>
       <Show when={composeState.isComposing && (composeState.mode === "reply" || composeState.mode === "reply-all")}>
-        <InlineReply />
+        <ComposeForm inline />
       </Show>
-    </div>
-  );
-}
-
-function InlineReply() {
-  const [editableText, setEditableText] = createSignal(composeState.body);
-  const [showFields, setShowFields] = createSignal(false);
-  const canSend = () => composeState.to.length > 0 && !composeState.isSending;
-
-  function handleInput(value: string) {
-    setEditableText(value);
-    updateField("body", value);
-  }
-
-  let textareaRef: HTMLTextAreaElement | undefined;
-
-  createEffect(() => {
-    if (composeState.isComposing && textareaRef) {
-      requestAnimationFrame(() => {
-        textareaRef!.focus();
-        textareaRef!.scrollIntoView({ block: "nearest" });
-      });
-    }
-  });
-
-  const toSummary = () => composeState.to.map((a) => a.name ?? a.addr).join(", ");
-
-  return (
-    <div class="thread-message expanded">
-      <div class="thread-message-header">
-        <div class="thread-message-avatar">
-          <span style={{ "font-size": "14px" }}>+</span>
-        </div>
-        <div class="thread-message-from">
-          <span
-            class={showFields() ? "inline-reply-label" : "inline-reply-to-summary"}
-            onClick={() => setShowFields((v) => !v)}
-          >
-            To: {toSummary()}
-          </span>
-        </div>
-        <Show when={!showFields()}>
-          <span class="inline-reply-cc-link" onClick={() => setShowFields(true)}>
-            Cc Bcc
-          </span>
-        </Show>
-      </div>
-
-      <Show when={showFields()}>
-        <div class="inline-reply-fields" onClick={(e) => e.stopPropagation()}>
-          <AddressInput
-            label="To"
-            addresses={composeState.to}
-            onAdd={(a) => addRecipient("to", a)}
-            onRemove={(i) => removeRecipient("to", i)}
-          />
-          <AddressInput
-            label="Cc"
-            addresses={composeState.cc}
-            onAdd={(a) => addRecipient("cc", a)}
-            onRemove={(i) => removeRecipient("cc", i)}
-          />
-          <AddressInput
-            label="Bcc"
-            addresses={composeState.bcc}
-            onAdd={(a) => addRecipient("bcc", a)}
-            onRemove={(i) => removeRecipient("bcc", i)}
-          />
-        </div>
-      </Show>
-
-      <div class="thread-message-body" onClick={(e) => e.stopPropagation()}>
-        <textarea
-          ref={textareaRef}
-          class="compose-textarea thread-reply-textarea"
-          value={editableText()}
-          onInput={(e) => handleInput(e.currentTarget.value)}
-          onKeyDown={(e) => e.stopPropagation()}
-          placeholder="Write your reply..."
-        />
-      </div>
-
-      <div class="compose-footer">
-        <button
-          class="btn btn-primary"
-          onClick={sendCompose}
-          disabled={!canSend()}
-        >
-          {composeState.isSending ? "Sending..." : "Send"}
-        </button>
-        <button class="btn btn-secondary" onClick={cancelCompose}>
-          Discard
-        </button>
-      </div>
     </div>
   );
 }
