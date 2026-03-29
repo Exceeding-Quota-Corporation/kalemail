@@ -3,6 +3,7 @@ import { mailState, toggleThreadExpand, setThreadFocus } from "../stores/mailSto
 import { composeState, addRecipient, removeRecipient, updateField, sendCompose, cancelCompose } from "../stores/composeStore";
 import { splitQuoted } from "../lib/splitQuoted";
 import AddressInput from "./AddressInput";
+import Timestamp from "./Timestamp";
 import type { Message } from "../types";
 
 function initial(msg: Message): string {
@@ -60,7 +61,7 @@ export default function ThreadView() {
                   </div>
                 </Show>
                 <div class="thread-message-date">
-                  {new Date(msg.envelope.date).toLocaleString()}
+                  <Timestamp date={msg.envelope.date} />
                 </div>
               </div>
               <Show when={isExpanded()}>

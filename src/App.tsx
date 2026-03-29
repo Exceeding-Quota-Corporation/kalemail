@@ -7,6 +7,7 @@ import { initKeyboardHandler } from "./keyboard/handler";
 import CommandPalette from "./components/CommandPalette";
 import ComposeForm from "./components/ComposeForm";
 import ThreadView from "./components/ThreadView";
+import Timestamp from "./components/Timestamp";
 import SettingsView from "./components/SettingsView";
 
 function App() {
@@ -168,7 +169,7 @@ function MailView() {
                     {env.from?.name ?? env.from?.addr ?? "Unknown"}
                   </div>
                   <div class="message-date">
-                    {new Date(env.date).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+                    <Timestamp date={env.date} />
                   </div>
                 </div>
                 <div class="message-subject">{env.subject ?? "(no subject)"}</div>
