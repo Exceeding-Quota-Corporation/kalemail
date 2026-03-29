@@ -71,6 +71,11 @@ export async function selectEnvelope(envelopeId: number) {
   }
 }
 
+export function clearEnvelopeSelection() {
+  setState("selectedEnvelopeId", null);
+  setState("currentMessage", null);
+}
+
 export async function refreshCurrentFolder() {
   if (state.selectedFolderId !== null) {
     await selectFolder(state.selectedFolderId);

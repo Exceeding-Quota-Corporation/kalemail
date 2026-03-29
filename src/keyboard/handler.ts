@@ -1,9 +1,15 @@
-import { mailState, selectFolder, selectEnvelope, refreshCurrentFolder } from "../stores/mailStore";
+import { mailState, selectFolder, selectEnvelope, clearEnvelopeSelection, refreshCurrentFolder } from "../stores/mailStore";
 import { uiState, setActivePane, setView, openPalette, closePalette } from "../stores/uiStore";
 import { log } from "../lib/debug";
 
 export function initKeyboardHandler() {
-  // Use capture phase to intercept before the webview can eat Cmd+K
+  // Remove previous listener to prevent HMR stacking.
+  // Store ref on window so we can remove it across module reloads.
+  const w = window as any;
+  if (w.__kalemailKeyHandler) {
+    document.removeEventListener("keydown", w.__kalemailKeyHandler, true);
+  }
+  w.__kalemailKeyHandler = handleKeydown;
   document.addEventListener("keydown", handleKeydown, true);
   log("keyboard", "handler registered (capture phase)");
 }
@@ -139,13 +145,31 @@ function openSelected() {
 }
 
 function movePaneLeft() {
-  if (uiState.activePane === "message") setActivePane("list");
-  else if (uiState.activePane === "list") setActivePane("folders");
+  if (uiState.activePane === "message") {
+    setActivePane("list");
+  } else if (uiState.activePane === "list") {
+    setActivePane("folders");
+    clearEnvelopeSelection();
+    // Auto-select current folder if nothing selected
+    if (mailState.selectedFolderId === null && mailState.folders.length > 0) {
+      selectFolder(mailState.folders[0].id);
+    }
+  }
 }
 
 function movePaneRight() {
-  if (uiState.activePane === "folders") setActivePane("list");
-  else if (uiState.activePane === "list") setActivePane("message");
+  if (uiState.activePane === "folders") {
+    // Only move to list if there are messages to select
+    if (mailState.envelopes.length === 0) return;
+    setActivePane("list");
+    if (mailState.selectedEnvelopeId === null) {
+      selectEnvelope(mailState.envelopes[0].id);
+    }
+  } else if (uiState.activePane === "list") {
+    // Only move to message pane if a message is selected
+    if (mailState.selectedEnvelopeId === null) return;
+    setActivePane("message");
+  }
 }
 
 function handleEscape() {

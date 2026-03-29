@@ -122,11 +122,11 @@ body {
 .message-list {
   flex: 1;
   overflow-y: auto;
+  padding: 4px;
 }
 
 .message-item {
   padding: 8px 12px;
-  border-bottom: 1px solid var(--border);
   cursor: pointer;
   color: var(--text-secondary);
 }
@@ -137,6 +137,15 @@ body {
 
 .message-item.selected {
   background: var(--selected-bg);
+  color: var(--text-primary);
+  border-radius: 4px;
+}
+
+.message-item.selected .message-from,
+.message-item.selected .message-subject,
+.message-item.selected .message-preview,
+.message-item.selected .message-date {
+  color: var(--text-primary);
 }
 
 .message-item.unread .message-from,
