@@ -20,4 +20,5 @@ pub enum SpecialUse {
     Trash,
     Archive,
     Spam,
+    Starred,
 }

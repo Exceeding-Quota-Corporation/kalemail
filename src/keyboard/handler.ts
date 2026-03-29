@@ -1,4 +1,4 @@
-import { mailState, selectFolder, selectEnvelope, clearEnvelopeSelection, refreshCurrentFolder, archiveSelected } from "../stores/mailStore";
+import { mailState, selectFolder, selectEnvelope, clearEnvelopeSelection, refreshCurrentFolder, archiveSelected, orderedFolders } from "../stores/mailStore";
 import { uiState, setActivePane, setView, openPalette, closePalette } from "../stores/uiStore";
 import { log } from "../lib/debug";
 
@@ -124,12 +124,13 @@ function handleKeydown(e: KeyboardEvent) {
 
 function moveSelection(delta: number) {
   if (uiState.activePane === "folders") {
-    const idx = mailState.folders.findIndex(
+    const sorted = orderedFolders(mailState.folders);
+    const idx = sorted.findIndex(
       (f) => f.id === mailState.selectedFolderId
     );
-    const next = Math.max(0, Math.min(idx + delta, mailState.folders.length - 1));
-    if (mailState.folders[next]) {
-      selectFolder(mailState.folders[next].id);
+    const next = Math.max(0, Math.min(idx + delta, sorted.length - 1));
+    if (sorted[next]) {
+      selectFolder(sorted[next].id);
     }
   } else if (uiState.activePane === "list") {
     const idx = mailState.envelopes.findIndex(

@@ -1,5 +1,5 @@
 import { onMount, onCleanup, For, Show, Switch, Match } from "solid-js";
-import { mailState, loadFolders, selectFolder, selectEnvelope, refreshCurrentFolder } from "./stores/mailStore";
+import { mailState, loadFolders, selectFolder, selectEnvelope, refreshCurrentFolder, orderedFolders, isPrimary, isDanger } from "./stores/mailStore";
 import { uiState, isSyncing, getSyncText, setActivePane, handleSyncEvent } from "./stores/uiStore";
 import { onNewMail, onSyncEvent } from "./lib/events";
 import { initKeyboardHandler } from "./keyboard/handler";
@@ -57,13 +57,25 @@ function App() {
   );
 }
 
+function primaryFolders(folders: import("./types").Folder[]) {
+  return orderedFolders(folders).filter(isPrimary);
+}
+
+function secondaryFolders(folders: import("./types").Folder[]) {
+  return folders.filter((f) => !isPrimary(f) && !isDanger(f));
+}
+
+function dangerZoneFolders(folders: import("./types").Folder[]) {
+  return folders.filter(isDanger);
+}
+
 function MailView() {
   return (
     <div class="panes">
       <div class={`pane folder-pane ${uiState.activePane === "folders" ? "focused" : ""}`}>
         <div class="pane-header">Folders</div>
         <div class="folder-list">
-          <For each={mailState.folders}>
+          <For each={primaryFolders(mailState.folders)}>
             {(folder) => (
               <div
                 class={`folder-item ${folder.id === mailState.selectedFolderId ? "selected" : ""}`}
@@ -79,6 +91,44 @@ function MailView() {
               </div>
             )}
           </For>
+          <Show when={secondaryFolders(mailState.folders).length > 0}>
+            <div class="folder-divider" />
+            <For each={secondaryFolders(mailState.folders)}>
+              {(folder) => (
+                <div
+                  class={`folder-item ${folder.id === mailState.selectedFolderId ? "selected" : ""}`}
+                  onClick={() => {
+                    setActivePane("folders");
+                    selectFolder(folder.id);
+                  }}
+                >
+                  <span class="folder-name">{folder.name}</span>
+                  <Show when={folder.unread_count > 0}>
+                    <span class="folder-badge">{folder.unread_count}</span>
+                  </Show>
+                </div>
+              )}
+            </For>
+          </Show>
+          <Show when={dangerZoneFolders(mailState.folders).length > 0}>
+            <div class="folder-divider" />
+            <For each={dangerZoneFolders(mailState.folders)}>
+              {(folder) => (
+                <div
+                  class={`folder-item ${folder.id === mailState.selectedFolderId ? "selected" : ""}`}
+                  onClick={() => {
+                    setActivePane("folders");
+                    selectFolder(folder.id);
+                  }}
+                >
+                  <span class="folder-name">{folder.name}</span>
+                  <Show when={folder.unread_count > 0}>
+                    <span class="folder-badge">{folder.unread_count}</span>
+                  </Show>
+                </div>
+              )}
+            </For>
+          </Show>
           <Show when={mailState.folders.length === 0}>
             <div class="empty-state-small">No folders</div>
           </Show>

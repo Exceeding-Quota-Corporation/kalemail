@@ -149,8 +149,9 @@ pub async fn archive_message(
     let account_id = envelope.account_id.clone();
 
     // Remove from local store immediately (optimistic)
+    let was_unread = !msg.envelope.is_read;
     state.store.delete_envelope(envelope_id)?;
-    state.store.update_folder_counts(folder_id)?;
+    state.store.decrement_folder_counts(folder_id, was_unread)?;
 
     // Move on server in background
     let providers = state.providers.lock().await;

@@ -2,6 +2,21 @@ import { createStore } from "solid-js/store";
 import type { Folder, Envelope, Message } from "../types";
 import { commands } from "../lib/commands";
 
+const primaryOrder: Record<string, number> = { inbox: 0, drafts: 1, sent: 2, starred: 3 };
+const dangerSet = new Set(["spam", "trash"]);
+
+function isPrimary(f: Folder) { return f.special_use !== null && f.special_use in primaryOrder; }
+function isDanger(f: Folder) { return dangerSet.has(f.special_use ?? ""); }
+
+export function orderedFolders(folders: Folder[]): Folder[] {
+  const primary = folders.filter(isPrimary).sort((a, b) => primaryOrder[a.special_use!] - primaryOrder[b.special_use!]);
+  const secondary = folders.filter((f) => !isPrimary(f) && !isDanger(f));
+  const danger = folders.filter(isDanger);
+  return [...primary, ...secondary, ...danger];
+}
+
+export { isPrimary, isDanger };
+
 interface MailState {
   folders: Folder[];
   selectedFolderId: number | null;
@@ -97,6 +112,11 @@ export async function selectEnvelope(envelopeId: number) {
         if (idx !== -1) {
           setState("envelopes", idx, "is_read", true);
         }
+        // Decrement unread count in sidebar
+        const fi = state.folders.findIndex((f) => f.id === state.selectedFolderId);
+        if (fi !== -1 && state.folders[fi].unread_count > 0) {
+          setState("folders", fi, "unread_count", state.folders[fi].unread_count - 1);
+        }
       }, 2000);
     }
   } finally {
@@ -128,6 +148,11 @@ export async function markUnread() {
   const idx = state.envelopes.findIndex((e) => e.id === envelopeId);
   if (idx !== -1) {
     setState("envelopes", idx, "is_read", false);
+  }
+  // Increment unread count in sidebar
+  const fi = state.folders.findIndex((f) => f.id === state.selectedFolderId);
+  if (fi !== -1) {
+    setState("folders", fi, "unread_count", state.folders[fi].unread_count + 1);
   }
 }
 

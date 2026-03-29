@@ -368,6 +368,9 @@ fn detect_special_use(name: &str, attrs: &[async_imap::types::NameAttribute]) ->
             if lower.contains("\\junk") || lower.contains("\\spam") {
                 return Some(SpecialUse::Spam);
             }
+            if lower.contains("\\flagged") {
+                return Some(SpecialUse::Starred);
+            }
         }
     }
 
@@ -379,6 +382,7 @@ fn detect_special_use(name: &str, attrs: &[async_imap::types::NameAttribute]) ->
         "trash" | "deleted" | "deleted items" => Some(SpecialUse::Trash),
         "archive" | "archives" | "all mail" => Some(SpecialUse::Archive),
         "spam" | "junk" | "junk mail" => Some(SpecialUse::Spam),
+        "starred" | "flagged" => Some(SpecialUse::Starred),
         _ => None,
     }
 }

@@ -197,6 +197,20 @@ impl Store {
         })
     }
 
+    pub fn decrement_folder_counts(&self, folder_id: i64, was_unread: bool) -> Result<(), StoreError> {
+        self.with_conn(|conn| {
+            let unread_dec = if was_unread { 1 } else { 0 };
+            conn.execute(
+                "UPDATE folders SET
+                    total_count = MAX(0, total_count - 1),
+                    unread_count = MAX(0, unread_count - ?2)
+                 WHERE id = ?1",
+                rusqlite::params![folder_id, unread_dec],
+            )?;
+            Ok(())
+        })
+    }
+
     pub fn set_folder_counts(
         &self,
         account_id: &str,

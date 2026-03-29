@@ -96,9 +96,15 @@ body {
   align-items: center;
 }
 
+.folder-divider {
+  height: 1px;
+  background: var(--border);
+  margin: 6px 12px;
+}
+
 .folder-badge {
   font-size: 11px;
-  color: var(--accent);
+  color: var(--text-muted);
   font-weight: 600;
 }
 
