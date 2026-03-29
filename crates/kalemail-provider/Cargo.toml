@@ -6,6 +6,15 @@ edition = "2021"
 [dependencies]
 kalemail-core = { path = "../kalemail-core" }
 async-trait = "0.1"
-tokio = { version = "1", features = ["sync", "macros", "rt"] }
+tokio = { version = "1", features = ["sync", "macros", "rt", "time", "net", "io-util"] }
+tokio-native-tls = "0.3"
+native-tls = "0.2"
 thiserror = "2"
 tracing = "0.1"
+async-imap = { version = "0.10", default-features = false, features = ["runtime-tokio"] }
+lettre = { version = "0.11", default-features = false, features = ["tokio1-native-tls", "smtp-transport", "pool", "builder"] }
+mail-parser = "0.9"
+chrono = { version = "0.4", features = ["serde"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+futures = "0.3"

@@ -1,0 +1,143 @@
+import { mailState, selectFolder, selectEnvelope } from "../stores/mailStore";
+import { uiState, setActivePane, setView, openPalette, closePalette } from "../stores/uiStore";
+import { log } from "../lib/debug";
+
+export function initKeyboardHandler() {
+  // Use capture phase to intercept before the webview can eat Cmd+K
+  document.addEventListener("keydown", handleKeydown, true);
+  log("keyboard", "handler registered (capture phase)");
+}
+
+function handleKeydown(e: KeyboardEvent) {
+  log("keyboard", "keydown", {
+    key: e.key,
+    code: e.code,
+    meta: e.metaKey,
+    ctrl: e.ctrlKey,
+    shift: e.shiftKey,
+    target: (e.target as HTMLElement)?.tagName,
+    paletteOpen: uiState.paletteOpen,
+    currentView: uiState.currentView,
+  });
+
+  // Cmd+K / Ctrl+K always toggles palette
+  const isCmdK =
+    (e.metaKey || e.ctrlKey) &&
+    (e.key === "k" || e.key === "K" || e.code === "KeyK");
+  if (isCmdK) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (uiState.paletteOpen) {
+      log("keyboard", "Cmd+K -> closing palette");
+      closePalette();
+    } else {
+      log("keyboard", "Cmd+K -> opening palette");
+      openPalette();
+    }
+    return;
+  }
+
+  // When palette is open, only handle Escape to close it
+  if (uiState.paletteOpen) {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      log("keyboard", "Escape -> closing palette");
+      closePalette();
+    } else {
+      log("keyboard", "palette open, ignoring key", e.key);
+    }
+    return;
+  }
+
+  // Escape is always a "back" action regardless of context
+  if (e.key === "Escape") {
+    e.preventDefault();
+    handleEscape();
+    return;
+  }
+
+  // Skip vim keys when typing in inputs
+  const tag = (e.target as HTMLElement)?.tagName;
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") {
+    log("keyboard", "in input, ignoring", tag);
+    return;
+  }
+
+  // Vim keys only apply on the mail view
+  if (uiState.currentView !== "mail") {
+    log("keyboard", "non-mail view, ignoring", uiState.currentView);
+    return;
+  }
+
+  switch (e.key) {
+    case "j":
+      log("keyboard", "j -> move down");
+      moveSelection(1);
+      break;
+    case "k":
+      log("keyboard", "k -> move up");
+      moveSelection(-1);
+      break;
+    case "Enter":
+      log("keyboard", "Enter -> open");
+      openSelected();
+      break;
+    case "h":
+      log("keyboard", "h -> pane left");
+      movePaneLeft();
+      break;
+    case "l":
+      log("keyboard", "l -> pane right");
+      movePaneRight();
+      break;
+  }
+}
+
+function moveSelection(delta: number) {
+  if (uiState.activePane === "folders") {
+    const idx = mailState.folders.findIndex(
+      (f) => f.id === mailState.selectedFolderId
+    );
+    const next = Math.max(0, Math.min(idx + delta, mailState.folders.length - 1));
+    if (mailState.folders[next]) {
+      selectFolder(mailState.folders[next].id);
+    }
+  } else if (uiState.activePane === "list") {
+    const idx = mailState.envelopes.findIndex(
+      (e) => e.id === mailState.selectedEnvelopeId
+    );
+    const next = Math.max(0, Math.min(idx + delta, mailState.envelopes.length - 1));
+    if (mailState.envelopes[next]) {
+      selectEnvelope(mailState.envelopes[next].id);
+    }
+  }
+}
+
+function openSelected() {
+  if (uiState.activePane === "list" && mailState.selectedEnvelopeId !== null) {
+    setActivePane("message");
+  }
+}
+
+function movePaneLeft() {
+  if (uiState.activePane === "message") setActivePane("list");
+  else if (uiState.activePane === "list") setActivePane("folders");
+}
+
+function movePaneRight() {
+  if (uiState.activePane === "folders") setActivePane("list");
+  else if (uiState.activePane === "list") setActivePane("message");
+}
+
+function handleEscape() {
+  // Walk back: non-mail view -> mail, message pane -> list, list -> list (no-op)
+  if (uiState.currentView !== "mail") {
+    log("keyboard", `Escape -> back to mail from ${uiState.currentView}`);
+    setView("mail");
+  } else if (uiState.activePane === "message") {
+    log("keyboard", "Escape -> message pane to list");
+    setActivePane("list");
+  } else {
+    log("keyboard", "Escape -> already at root, no-op");
+  }
+}

@@ -2,6 +2,9 @@ pub mod traits;
 pub mod imap_smtp;
 
 pub use traits::MailProvider;
+pub use imap_smtp::ImapSmtpProvider;
+pub use imap_smtp::connection::ImapConfig;
+pub use imap_smtp::smtp::SmtpConfig;
 
 #[derive(Debug, thiserror::Error)]
 pub enum ProviderError {

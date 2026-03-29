@@ -1,34 +1,142 @@
-import { createSignal } from "solid-js";
+import { onMount, For, Show, Switch, Match } from "solid-js";
+import { mailState, loadFolders, selectFolder, selectEnvelope, refreshCurrentFolder } from "./stores/mailStore";
+import { uiState, setActivePane, setSyncStatus } from "./stores/uiStore";
+import { onNewMail, onSyncStatus } from "./lib/events";
+import { initKeyboardHandler } from "./keyboard/handler";
+import CommandPalette from "./components/CommandPalette";
+import SettingsView from "./components/SettingsView";
 
 function App() {
-  const [activePane, setActivePane] = createSignal<"folders" | "list" | "message">("list");
+  onMount(async () => {
+    initKeyboardHandler();
+    await loadFolders();
+
+    onNewMail(async () => {
+      await refreshCurrentFolder();
+    });
+
+    onSyncStatus((status) => {
+      setSyncStatus(status);
+    });
+  });
 
   return (
     <div class="app">
-      <div class="panes">
-        <div class={`pane folder-pane ${activePane() === "folders" ? "focused" : ""}`}>
-          <div class="pane-header">Folders</div>
-          <div class="folder-list">
-            <div class="folder-item selected">Inbox</div>
-            <div class="folder-item">Sent</div>
-            <div class="folder-item">Drafts</div>
-            <div class="folder-item">Trash</div>
-          </div>
-        </div>
-        <div class={`pane message-list-pane ${activePane() === "list" ? "focused" : ""}`}>
-          <div class="pane-header">Inbox</div>
-          <div class="empty-state">No messages yet</div>
-        </div>
-        <div class={`pane message-view-pane ${activePane() === "message" ? "focused" : ""}`}>
-          <div class="pane-header">Message</div>
-          <div class="empty-state">Select a message to read</div>
+      <Switch>
+        <Match when={uiState.currentView === "mail"}>
+          <MailView />
+        </Match>
+        <Match when={uiState.currentView === "settings"}>
+          <SettingsView />
+        </Match>
+      </Switch>
+
+      <div class="status-bar">
+        <span>Cmd+K commands</span>
+        <Show when={uiState.currentView === "mail"}>
+          <span>j/k navigate</span>
+          <span>h/l panes</span>
+          <span>Enter open</span>
+          <span>Esc back</span>
+        </Show>
+        <span class="status-sync">{uiState.syncStatus}</span>
+      </div>
+
+      <CommandPalette />
+    </div>
+  );
+}
+
+function MailView() {
+  return (
+    <div class="panes">
+      <div class={`pane folder-pane ${uiState.activePane === "folders" ? "focused" : ""}`}>
+        <div class="pane-header">Folders</div>
+        <div class="folder-list">
+          <For each={mailState.folders}>
+            {(folder) => (
+              <div
+                class={`folder-item ${folder.id === mailState.selectedFolderId ? "selected" : ""}`}
+                onClick={() => {
+                  setActivePane("folders");
+                  selectFolder(folder.id);
+                }}
+              >
+                <span class="folder-name">{folder.name}</span>
+                <Show when={folder.unread_count > 0}>
+                  <span class="folder-badge">{folder.unread_count}</span>
+                </Show>
+              </div>
+            )}
+          </For>
+          <Show when={mailState.folders.length === 0}>
+            <div class="empty-state-small">No folders</div>
+          </Show>
         </div>
       </div>
-      <div class="status-bar">
-        <span>j/k navigate</span>
-        <span>Enter open</span>
-        <span>c compose</span>
-        <span>/ search</span>
+
+      <div class={`pane message-list-pane ${uiState.activePane === "list" ? "focused" : ""}`}>
+        <div class="pane-header">
+          {mailState.folders.find((f) => f.id === mailState.selectedFolderId)?.name ?? "Messages"}
+        </div>
+        <div class="message-list">
+          <For each={mailState.envelopes}>
+            {(env) => (
+              <div
+                class={`message-item ${env.id === mailState.selectedEnvelopeId ? "selected" : ""} ${!env.is_read ? "unread" : ""}`}
+                onClick={() => {
+                  setActivePane("list");
+                  selectEnvelope(env.id);
+                }}
+              >
+                <div class="message-from">
+                  {env.from?.name ?? env.from?.addr ?? "Unknown"}
+                </div>
+                <div class="message-subject">{env.subject ?? "(no subject)"}</div>
+                <div class="message-preview">{env.preview ?? ""}</div>
+                <div class="message-date">
+                  {new Date(env.date).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+                </div>
+              </div>
+            )}
+          </For>
+          <Show when={mailState.envelopes.length === 0 && !mailState.isLoadingEnvelopes}>
+            <div class="empty-state">No messages</div>
+          </Show>
+          <Show when={mailState.isLoadingEnvelopes}>
+            <div class="empty-state">Loading...</div>
+          </Show>
+        </div>
+      </div>
+
+      <div class={`pane message-view-pane ${uiState.activePane === "message" ? "focused" : ""}`}>
+        <div class="pane-header">Message</div>
+        <Show when={mailState.currentMessage} fallback={
+          <div class="empty-state">Select a message to read</div>
+        }>
+          {(msg) => (
+            <div class="message-view">
+              <div class="message-view-header">
+                <div class="message-view-subject">{msg().envelope.subject ?? "(no subject)"}</div>
+                <div class="message-view-from">
+                  From: {msg().envelope.from?.name ?? ""} &lt;{msg().envelope.from?.addr ?? ""}&gt;
+                </div>
+                <div class="message-view-date">
+                  {new Date(msg().envelope.date).toLocaleString()}
+                </div>
+              </div>
+              <div class="message-view-body">
+                <Show when={msg().text_body} fallback={
+                  <Show when={mailState.isLoadingMessage}>
+                    <div class="empty-state">Loading...</div>
+                  </Show>
+                }>
+                  <pre class="message-text">{msg().text_body}</pre>
+                </Show>
+              </div>
+            </div>
+          )}
+        </Show>
       </div>
     </div>
   );

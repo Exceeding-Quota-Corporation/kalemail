@@ -7,6 +7,33 @@ use crate::StoreError;
 impl Store {
     // ---- Write methods ----
 
+    pub fn list_accounts(&self) -> Result<Vec<Account>, StoreError> {
+        self.with_conn(|conn| {
+            let mut stmt = conn.prepare(
+                "SELECT id, display_name, email, provider, imap_host, imap_port, smtp_host, smtp_port, username
+                 FROM accounts",
+            )?;
+
+            let accounts = stmt
+                .query_map([], |row| {
+                    Ok(Account {
+                        id: row.get("id")?,
+                        display_name: row.get("display_name")?,
+                        email: row.get("email")?,
+                        provider: row.get("provider")?,
+                        imap_host: row.get("imap_host")?,
+                        imap_port: row.get("imap_port")?,
+                        smtp_host: row.get("smtp_host")?,
+                        smtp_port: row.get("smtp_port")?,
+                        username: row.get("username")?,
+                    })
+                })?
+                .collect::<Result<Vec<_>, _>>()?;
+
+            Ok(accounts)
+        })
+    }
+
     pub fn insert_account(&self, account: &Account) -> Result<(), StoreError> {
         self.with_conn(|conn| {
             conn.execute(

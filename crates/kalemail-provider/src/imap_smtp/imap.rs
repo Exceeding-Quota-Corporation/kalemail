@@ -1,0 +1,344 @@
+use async_imap::types::Fetch;
+use chrono::{DateTime, Utc};
+use futures::TryStreamExt;
+use kalemail_core::{Address, Attachment, Envelope, Folder, Message, SpecialUse};
+use mail_parser::{MessageParser, MimeHeaders};
+use tracing::debug;
+
+use super::connection::ImapSession;
+use crate::ProviderError;
+
+/// List all mailboxes/folders for the account.
+pub async fn list_folders(
+    session: &mut ImapSession,
+    account_id: &str,
+) -> Result<Vec<Folder>, ProviderError> {
+    let mailboxes: Vec<_> = session
+        .list(Some(""), Some("*"))
+        .await
+        .map_err(|e| ProviderError::Imap(format!("LIST failed: {}", e)))?
+        .try_collect()
+        .await
+        .map_err(|e| ProviderError::Imap(format!("LIST stream failed: {}", e)))?;
+
+    let mut folders = Vec::new();
+    for mb in &mailboxes {
+        let name = mb.name().to_string();
+        let path = mb.name().to_string();
+        let special_use = detect_special_use(&name, mb.attributes());
+
+        folders.push(Folder {
+            id: 0,
+            account_id: account_id.to_string(),
+            name: display_name(&name),
+            path,
+            special_use,
+            total_count: 0,
+            unread_count: 0,
+        });
+    }
+
+    Ok(folders)
+}
+
+/// Fetch envelope metadata for messages in a folder.
+/// Returns envelopes for UIDs above `since_uid` (0 = fetch all).
+pub async fn fetch_envelopes(
+    session: &mut ImapSession,
+    folder: &str,
+    account_id: &str,
+    folder_id: i64,
+    since_uid: u32,
+) -> Result<(Vec<Envelope>, Option<u32>), ProviderError> {
+    let mailbox = session
+        .select(folder)
+        .await
+        .map_err(|e| ProviderError::Imap(format!("SELECT {} failed: {}", folder, e)))?;
+
+    let uid_validity = mailbox.uid_validity;
+
+    if mailbox.exists == 0 {
+        return Ok((vec![], uid_validity));
+    }
+
+    let uid_range = if since_uid > 0 {
+        format!("{}:*", since_uid + 1)
+    } else {
+        "1:*".to_string()
+    };
+
+    let fetches: Vec<_> = session
+        .uid_fetch(&uid_range, "(UID FLAGS ENVELOPE RFC822.SIZE BODY.PEEK[TEXT]<0.200>)")
+        .await
+        .map_err(|e| ProviderError::Imap(format!("UID FETCH failed: {}", e)))?
+        .try_collect()
+        .await
+        .map_err(|e| ProviderError::Imap(format!("UID FETCH stream failed: {}", e)))?;
+
+    let mut envelopes = Vec::new();
+
+    for fetch in &fetches {
+        if let Some(envelope) = parse_envelope(fetch, account_id, folder_id) {
+            envelopes.push(envelope);
+        }
+    }
+
+    debug!(
+        "Fetched {} envelopes from {} (uid_validity={:?})",
+        envelopes.len(),
+        folder,
+        uid_validity,
+    );
+
+    Ok((envelopes, uid_validity))
+}
+
+/// Fetch the full body of a single message by UID.
+pub async fn fetch_body(
+    session: &mut ImapSession,
+    folder: &str,
+    uid: u32,
+) -> Result<Message, ProviderError> {
+    session
+        .select(folder)
+        .await
+        .map_err(|e| ProviderError::Imap(format!("SELECT {} failed: {}", folder, e)))?;
+
+    let fetches: Vec<_> = session
+        .uid_fetch(uid.to_string(), "(UID FLAGS ENVELOPE RFC822)")
+        .await
+        .map_err(|e| ProviderError::Imap(format!("UID FETCH body failed: {}", e)))?
+        .try_collect()
+        .await
+        .map_err(|e| ProviderError::Imap(format!("UID FETCH body stream failed: {}", e)))?;
+
+    let fetch = fetches
+        .first()
+        .ok_or_else(|| ProviderError::Imap(format!("Message UID {} not found", uid)))?;
+
+    let raw = fetch
+        .body()
+        .ok_or_else(|| ProviderError::Imap("No body in FETCH response".to_string()))?;
+
+    let parser = MessageParser::default();
+    let parsed = parser
+        .parse(raw)
+        .ok_or_else(|| ProviderError::Imap("Failed to parse MIME message".to_string()))?;
+
+    let text_body = parsed.body_text(0).map(|s| s.to_string());
+    let html_body = parsed.body_html(0).map(|s| s.to_string());
+
+    let attachments: Vec<Attachment> = parsed
+        .attachments()
+        .map(|att| {
+            let content_type = att
+                .content_type()
+                .map(|ct| {
+                    let mut s = ct.ctype().to_string();
+                    if let Some(sub) = ct.subtype() {
+                        s.push('/');
+                        s.push_str(sub);
+                    }
+                    s
+                })
+                .unwrap_or_else(|| "application/octet-stream".to_string());
+
+            Attachment {
+                id: 0,
+                filename: att.attachment_name().map(|s| s.to_string()),
+                content_type,
+                size_bytes: Some(att.len() as u64),
+                content_id: att.content_id().map(|s| s.to_string()),
+            }
+        })
+        .collect();
+
+    let envelope = parse_envelope(fetch, "", 0).unwrap_or_else(|| Envelope {
+        id: 0,
+        account_id: String::new(),
+        folder_id: 0,
+        uid,
+        message_id: None,
+        subject: parsed.subject().map(|s| s.to_string()),
+        from: None,
+        to: vec![],
+        cc: vec![],
+        date: Utc::now(),
+        is_read: false,
+        is_flagged: false,
+        is_answered: false,
+        has_attachments: !attachments.is_empty(),
+        preview: None,
+        size_bytes: None,
+    });
+
+    Ok(Message {
+        envelope,
+        text_body,
+        html_body,
+        attachments,
+    })
+}
+
+fn parse_envelope(fetch: &Fetch, account_id: &str, folder_id: i64) -> Option<Envelope> {
+    let uid = fetch.uid?;
+    let env = fetch.envelope()?;
+
+    let subject = env
+        .subject
+        .as_ref()
+        .map(|s| String::from_utf8_lossy(s).to_string());
+
+    let from = env.from.as_ref().and_then(|addrs| {
+        addrs.first().map(|a| Address {
+            name: a.name.as_ref().map(|s| String::from_utf8_lossy(s).to_string()),
+            addr: format!(
+                "{}@{}",
+                a.mailbox
+                    .as_ref()
+                    .map(|s| String::from_utf8_lossy(s).to_string())
+                    .unwrap_or_default(),
+                a.host
+                    .as_ref()
+                    .map(|s| String::from_utf8_lossy(s).to_string())
+                    .unwrap_or_default()
+            ),
+        })
+    });
+
+    let to = env
+        .to
+        .as_ref()
+        .map(|addrs| {
+            addrs
+                .iter()
+                .map(|a| Address {
+                    name: a.name.as_ref().map(|s| String::from_utf8_lossy(s).to_string()),
+                    addr: format!(
+                        "{}@{}",
+                        a.mailbox
+                            .as_ref()
+                            .map(|s| String::from_utf8_lossy(s).to_string())
+                            .unwrap_or_default(),
+                        a.host
+                            .as_ref()
+                            .map(|s| String::from_utf8_lossy(s).to_string())
+                            .unwrap_or_default()
+                    ),
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+
+    let cc = env
+        .cc
+        .as_ref()
+        .map(|addrs| {
+            addrs
+                .iter()
+                .map(|a| Address {
+                    name: a.name.as_ref().map(|s| String::from_utf8_lossy(s).to_string()),
+                    addr: format!(
+                        "{}@{}",
+                        a.mailbox
+                            .as_ref()
+                            .map(|s| String::from_utf8_lossy(s).to_string())
+                            .unwrap_or_default(),
+                        a.host
+                            .as_ref()
+                            .map(|s| String::from_utf8_lossy(s).to_string())
+                            .unwrap_or_default()
+                    ),
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+
+    let date = env
+        .date
+        .as_ref()
+        .and_then(|d| {
+            let s = String::from_utf8_lossy(d);
+            DateTime::parse_from_rfc2822(&s).ok()
+        })
+        .map(|dt| dt.with_timezone(&Utc))
+        .unwrap_or_else(Utc::now);
+
+    let message_id = env
+        .message_id
+        .as_ref()
+        .map(|s| String::from_utf8_lossy(s).to_string());
+
+    let flags: Vec<_> = fetch.flags().collect();
+    let is_read = flags.iter().any(|f| matches!(f, async_imap::types::Flag::Seen));
+    let is_flagged = flags.iter().any(|f| matches!(f, async_imap::types::Flag::Flagged));
+    let is_answered = flags.iter().any(|f| matches!(f, async_imap::types::Flag::Answered));
+
+    let size_bytes = fetch.size;
+
+    let preview = fetch.text().map(|t| {
+        let s = String::from_utf8_lossy(t);
+        s.chars().take(200).collect()
+    });
+
+    Some(Envelope {
+        id: 0,
+        account_id: account_id.to_string(),
+        folder_id,
+        uid,
+        message_id,
+        subject,
+        from,
+        to,
+        cc,
+        date,
+        is_read,
+        is_flagged,
+        is_answered,
+        has_attachments: false,
+        preview,
+        size_bytes: size_bytes.map(|s| s as u64),
+    })
+}
+
+fn detect_special_use(name: &str, attrs: &[async_imap::types::NameAttribute]) -> Option<SpecialUse> {
+    // Check IMAP attributes (RFC 6154 SPECIAL-USE)
+    for attr in attrs {
+        if let async_imap::types::NameAttribute::Extension(ref s) = attr {
+            let lower = s.to_lowercase();
+            if lower.contains("\\inbox") {
+                return Some(SpecialUse::Inbox);
+            }
+            if lower.contains("\\sent") {
+                return Some(SpecialUse::Sent);
+            }
+            if lower.contains("\\drafts") {
+                return Some(SpecialUse::Drafts);
+            }
+            if lower.contains("\\trash") {
+                return Some(SpecialUse::Trash);
+            }
+            if lower.contains("\\archive") {
+                return Some(SpecialUse::Archive);
+            }
+            if lower.contains("\\junk") || lower.contains("\\spam") {
+                return Some(SpecialUse::Spam);
+            }
+        }
+    }
+
+    // Fallback: match by name
+    match name.to_lowercase().as_str() {
+        "inbox" => Some(SpecialUse::Inbox),
+        "sent" | "sent mail" | "sent items" => Some(SpecialUse::Sent),
+        "drafts" | "draft" => Some(SpecialUse::Drafts),
+        "trash" | "deleted" | "deleted items" => Some(SpecialUse::Trash),
+        "archive" | "archives" | "all mail" => Some(SpecialUse::Archive),
+        "spam" | "junk" | "junk mail" => Some(SpecialUse::Spam),
+        _ => None,
+    }
+}
+
+fn display_name(path: &str) -> String {
+    path.rsplit('/').next().unwrap_or(path).to_string()
+}

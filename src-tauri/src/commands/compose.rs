@@ -1,13 +1,43 @@
+use tauri::State;
+
 use crate::error::AppError;
+use crate::state::AppState;
+use kalemail_core::{Address, OutgoingMessage};
+use kalemail_provider::MailProvider;
 
 #[tauri::command]
 pub async fn send_message(
-    to: String,
+    state: State<'_, AppState>,
+    account_id: String,
+    to: Vec<Address>,
+    cc: Vec<Address>,
+    bcc: Vec<Address>,
     subject: String,
     body: String,
+    html_body: Option<String>,
+    in_reply_to: Option<String>,
+    references: Vec<String>,
 ) -> Result<(), AppError> {
-    // TODO: wire up SMTP provider
-    tracing::info!("send_message to={} subject={}", to, subject);
-    let _ = body;
+    let providers = state.providers.lock().await;
+    let provider = providers
+        .get(&account_id)
+        .ok_or_else(|| AppError::Internal("No provider for account".to_string()))?;
+
+    let msg = OutgoingMessage {
+        to,
+        cc,
+        bcc,
+        subject,
+        text_body: body,
+        html_body,
+        in_reply_to,
+        references,
+    };
+
+    provider
+        .send_message(&msg)
+        .await
+        .map_err(|e| AppError::Internal(format!("Send failed: {}", e)))?;
+
     Ok(())
 }

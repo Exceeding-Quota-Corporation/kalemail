@@ -3,6 +3,8 @@ mod error;
 mod state;
 
 use state::AppState;
+use tauri::Manager;
+use tracing::error;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -28,6 +30,18 @@ pub fn run() {
             commands::accounts::add_account,
             commands::accounts::test_connection,
         ])
+        .setup(|app| {
+            let handle = app.handle().clone();
+
+            tauri::async_runtime::spawn(async move {
+                let state = handle.state::<AppState>();
+                if let Err(e) = state.start_sync(handle.clone()).await {
+                    error!("Failed to start sync: {}", e);
+                }
+            });
+
+            Ok(())
+        })
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
