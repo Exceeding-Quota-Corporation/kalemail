@@ -42,8 +42,18 @@ export async function selectFolder(folderId: number) {
   setState("isLoadingEnvelopes", true);
 
   try {
-    const envelopes = await commands.listMessages(folderId, 0, 50);
-    setState("envelopes", envelopes);
+    // Show cached messages immediately
+    const cached = await commands.listMessages(folderId, 0, 50);
+    setState("envelopes", cached);
+
+    // Sync from server in background, then update
+    commands.syncFolder(folderId).then(async () => {
+      const fresh = await commands.listMessages(folderId, 0, 50);
+      // Only update if we're still on this folder
+      if (state.selectedFolderId === folderId) {
+        setState("envelopes", fresh);
+      }
+    });
   } finally {
     setState("isLoadingEnvelopes", false);
   }

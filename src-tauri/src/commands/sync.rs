@@ -4,10 +4,12 @@ use crate::error::AppError;
 use crate::state::AppState;
 use kalemail_provider::imap_smtp::connection::connect;
 use kalemail_provider::imap_smtp::imap;
+use tauri::Emitter;
 
 #[tauri::command]
 pub async fn sync_folder(
     state: State<'_, AppState>,
+    app_handle: tauri::AppHandle,
     folder_id: i64,
 ) -> Result<(), AppError> {
     let folders = state.store.list_folders()?;
@@ -17,6 +19,7 @@ pub async fn sync_folder(
         .ok_or_else(|| AppError::Internal("Folder not found".to_string()))?;
 
     let folder_path = folder.path.clone();
+    let folder_name = folder.name.clone();
     let account_id = folder.account_id.clone();
 
     let providers = state.providers.lock().await;
@@ -27,11 +30,15 @@ pub async fn sync_folder(
     let imap_config = provider.imap_config().clone();
     drop(providers);
 
+    let _ = app_handle.emit("sync-status", format!("Connecting..."));
+
     tracing::debug!("Manual sync for {}/{}", account_id, folder_path);
 
     let mut session = connect(&imap_config)
         .await
         .map_err(|e| AppError::Internal(format!("Connect failed: {}", e)))?;
+
+    let _ = app_handle.emit("sync-status", format!("Fetching {}...", folder_name));
 
     let (envelopes, _uid_validity) =
         imap::fetch_envelopes(&mut session, &folder_path, &account_id, folder_id, 0)
@@ -40,8 +47,9 @@ pub async fn sync_folder(
 
     let _ = session.logout().await;
 
+    let _ = app_handle.emit("sync-status", format!("Saving {} messages...", envelopes.len()));
+
     // Clear existing envelopes for this folder and re-insert
-    // This handles deletions/moves that happened server-side
     let existing = state.store.list_envelopes(folder_id, 0, 10000)?;
     for env in &existing {
         state.store.delete_envelope(env.id)?;
@@ -68,6 +76,8 @@ pub async fn sync_folder(
     }
 
     state.store.update_folder_counts(folder_id)?;
+
+    let _ = app_handle.emit("sync-status", "idle");
 
     tracing::info!("Manual sync: {} envelopes for {}", envelopes.len(), folder_path);
     Ok(())

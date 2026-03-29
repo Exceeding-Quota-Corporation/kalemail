@@ -49,7 +49,7 @@ impl AppState {
             let Some(smtp_port) = account.smtp_port else { continue };
             let Some(username) = &account.username else { continue };
 
-            let password = match crate::keychain::get_password(&account.id) {
+            let password = match crate::keychain::get_password(&account.email) {
                 Ok(p) => p,
                 Err(e) => {
                     warn!("Failed to get password from keychain for {}: {}", account.email, e);

@@ -58,23 +58,46 @@ pub async fn fetch_envelopes(
 
     let uid_validity = mailbox.uid_validity;
 
+    debug!(
+        "SELECT {}: exists={}, uid_validity={:?}",
+        folder, mailbox.exists, uid_validity
+    );
+
     if mailbox.exists == 0 {
         return Ok((vec![], uid_validity));
     }
 
-    let uid_range = if since_uid > 0 {
-        format!("{}:*", since_uid + 1)
-    } else {
-        "1:*".to_string()
-    };
+    let max_fetch = 50usize;
 
-    let fetches: Vec<_> = session
-        .uid_fetch(&uid_range, "(UID FLAGS ENVELOPE RFC822.SIZE)")
-        .await
-        .map_err(|e| ProviderError::Imap(format!("UID FETCH failed: {}", e)))?
-        .try_collect()
-        .await
-        .map_err(|e| ProviderError::Imap(format!("UID FETCH stream failed: {}", e)))?;
+    let fetches: Vec<_> = if since_uid > 0 {
+        // Incremental: fetch UIDs above the high-water mark
+        let uid_range = format!("{}:*", since_uid + 1);
+        session
+            .uid_fetch(&uid_range, "(UID FLAGS ENVELOPE RFC822.SIZE)")
+            .await
+            .map_err(|e| ProviderError::Imap(format!("UID FETCH failed: {}", e)))?
+            .try_collect()
+            .await
+            .map_err(|e| ProviderError::Imap(format!("UID FETCH stream failed: {}", e)))?
+    } else {
+        // Fetch the last N messages by sequence number (most recent in the mailbox)
+        let start = if mailbox.exists as usize > max_fetch {
+            mailbox.exists as usize - max_fetch + 1
+        } else {
+            1
+        };
+        let seq_range = format!("{}:{}", start, mailbox.exists);
+
+        debug!("Fetching seq {}:{} from {} ({} exist)", start, mailbox.exists, folder, mailbox.exists);
+
+        session
+            .fetch(&seq_range, "(UID FLAGS ENVELOPE RFC822.SIZE)")
+            .await
+            .map_err(|e| ProviderError::Imap(format!("FETCH failed: {}", e)))?
+            .try_collect()
+            .await
+            .map_err(|e| ProviderError::Imap(format!("FETCH stream failed: {}", e)))?
+    };
 
     let mut envelopes = Vec::new();
 

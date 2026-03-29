@@ -35,8 +35,8 @@ pub async fn add_account(
 
     state.store.insert_account(&account)?;
 
-    // Store password in OS keychain
-    crate::keychain::store_password(&account_id, &password)
+    // Store password in OS keychain, keyed by email (survives DB wipes)
+    crate::keychain::store_password(&email, &password)
         .map_err(|e| AppError::Internal(format!("Failed to store password: {}", e)))?;
     let imap_config = ImapConfig {
         host: imap_host,
