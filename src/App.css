@@ -11,6 +11,7 @@
   --focus-border: #53a8b6;
   --selected-bg: #3a3d47;
   --selected-bg-dim: #31333a;
+  --border-subtle: rgba(255, 255, 255, 0.04);
   --status-bg: rgb(41, 44, 51);
 }
 
@@ -76,9 +77,29 @@ body {
 
 .folder-item {
   padding: 6px 12px;
+  margin-bottom: 2px;
   font-size: 13px;
   cursor: pointer;
   color: var(--text-secondary);
+  border-radius: 4px;
+  position: relative;
+}
+
+.folder-item:not(:first-child)::before {
+  content: "";
+  position: absolute;
+  top: -2px;
+  left: 12px;
+  right: 12px;
+  height: 1px;
+  background: var(--border-subtle);
+}
+
+.folder-item.selected::before,
+.folder-item:hover::before,
+.folder-item.selected + .folder-item::before,
+.folder-item:hover + .folder-item::before {
+  background: transparent;
 }
 
 .folder-item:hover {
@@ -102,9 +123,8 @@ body {
 }
 
 .folder-divider {
-  height: 1px;
-  background: var(--border);
-  margin: 6px 12px;
+  height: 0;
+  margin: 20px 0;
 }
 
 .folder-badge {
@@ -138,8 +158,28 @@ body {
 
 .message-item {
   padding: 8px 12px;
+  margin-bottom: 2px;
   cursor: pointer;
   color: var(--text-secondary);
+  border-radius: 4px;
+  position: relative;
+}
+
+.message-item:not(:first-child)::before {
+  content: "";
+  position: absolute;
+  top: -2px;
+  left: 12px;
+  right: 12px;
+  height: 1px;
+  background: var(--border-subtle);
+}
+
+.message-item.selected::before,
+.message-item:hover::before,
+.message-item.selected + .message-item::before,
+.message-item:hover + .message-item::before {
+  background: transparent;
 }
 
 .message-item:hover {
@@ -254,13 +294,13 @@ body {
   display: flex;
   flex-direction: column;
   overflow-y: auto;
+  padding: 4px;
 }
 
 .thread-subject {
-  padding: 16px;
+  padding: 12px 12px;
   font-size: 16px;
   font-weight: 600;
-  border-bottom: 1px solid var(--border);
   position: sticky;
   top: 0;
   background: var(--bg-primary);
@@ -268,8 +308,27 @@ body {
 }
 
 .thread-message {
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--border);
+  padding: 12px 12px;
+  margin-bottom: 2px;
+  border-radius: 4px;
+  position: relative;
+}
+
+.thread-message:not(:first-child)::before {
+  content: "";
+  position: absolute;
+  top: -2px;
+  left: 12px;
+  right: 12px;
+  height: 1px;
+  background: var(--border-subtle);
+}
+
+.thread-message.focused::before,
+.thread-message:hover::before,
+.thread-message.focused + .thread-message::before,
+.thread-message:hover + .thread-message::before {
+  background: transparent;
 }
 
 .thread-message.collapsed {
