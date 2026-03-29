@@ -340,5 +340,19 @@ fn detect_special_use(name: &str, attrs: &[async_imap::types::NameAttribute]) ->
 }
 
 fn display_name(path: &str) -> String {
-    path.rsplit('/').next().unwrap_or(path).to_string()
+    let segment = path.rsplit('/').next().unwrap_or(path);
+    // Title-case common all-caps IMAP names
+    if segment.chars().all(|c| c.is_ascii_uppercase() || !c.is_alphabetic()) {
+        let mut chars = segment.chars();
+        match chars.next() {
+            Some(first) => {
+                let mut s = first.to_string();
+                s.extend(chars.map(|c| c.to_ascii_lowercase()));
+                s
+            }
+            None => segment.to_string(),
+        }
+    } else {
+        segment.to_string()
+    }
 }

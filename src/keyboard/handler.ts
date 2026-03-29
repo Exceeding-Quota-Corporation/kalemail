@@ -84,11 +84,15 @@ function handleKeydown(e: KeyboardEvent) {
 
   switch (e.key) {
     case "j":
-      log("keyboard", "j -> move down");
+    case "ArrowDown":
+      e.preventDefault();
+      log("keyboard", `${e.key} -> move down`);
       moveSelection(1);
       break;
     case "k":
-      log("keyboard", "k -> move up");
+    case "ArrowUp":
+      e.preventDefault();
+      log("keyboard", `${e.key} -> move up`);
       moveSelection(-1);
       break;
     case "Enter":
@@ -96,11 +100,13 @@ function handleKeydown(e: KeyboardEvent) {
       openSelected();
       break;
     case "h":
-      log("keyboard", "h -> pane left");
+    case "ArrowLeft":
+      log("keyboard", `${e.key} -> pane left`);
       movePaneLeft();
       break;
     case "l":
-      log("keyboard", "l -> pane right");
+    case "ArrowRight":
+      log("keyboard", `${e.key} -> pane right`);
       movePaneRight();
       break;
   }

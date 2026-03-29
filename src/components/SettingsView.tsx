@@ -3,15 +3,14 @@ import { setView } from "../stores/uiStore";
 import { commands } from "../lib/commands";
 import { loadFolders } from "../stores/mailStore";
 
+type Security = "starttls" | "tls" | "none";
+
 export default function SettingsView() {
-  const [displayName, setDisplayName] = createSignal("");
-  const [email, setEmail] = createSignal("");
-  const [imapHost, setImapHost] = createSignal("127.0.0.1");
-  const [imapPort, setImapPort] = createSignal(1143);
-  const [smtpHost, setSmtpHost] = createSignal("127.0.0.1");
-  const [smtpPort, setSmtpPort] = createSignal(1025);
+  const [host, setHost] = createSignal("127.0.0.1");
+  const [port, setPort] = createSignal(1143);
   const [username, setUsername] = createSignal("");
   const [password, setPassword] = createSignal("");
+  const [security, setSecurity] = createSignal<Security>("starttls");
 
   const [testStatus, setTestStatus] = createSignal<"idle" | "testing" | "success" | "failed">("idle");
   const [addStatus, setAddStatus] = createSignal<"idle" | "adding" | "success" | "failed">("idle");
@@ -22,13 +21,13 @@ export default function SettingsView() {
     setErrorMsg("");
     try {
       const ok = await commands.testConnection({
-        imapHost: imapHost(),
-        imapPort: imapPort(),
+        imapHost: host(),
+        imapPort: port(),
         username: username(),
         password: password(),
       });
       setTestStatus(ok ? "success" : "failed");
-      if (!ok) setErrorMsg("Connection failed. Check host, port, and credentials.");
+      if (!ok) setErrorMsg("Connection failed. Check your settings.");
     } catch (e) {
       setTestStatus("failed");
       setErrorMsg(String(e));
@@ -39,19 +38,21 @@ export default function SettingsView() {
     setAddStatus("adding");
     setErrorMsg("");
     try {
+      // Derive SMTP from IMAP — Bridge uses same host, port 1025
+      const smtpPort = host() === "127.0.0.1" ? 1025 : 587;
+
       await commands.addAccount({
-        displayName: displayName(),
-        email: email(),
-        imapHost: imapHost(),
-        imapPort: imapPort(),
-        smtpHost: smtpHost(),
-        smtpPort: smtpPort(),
+        displayName: username(),
+        email: username(),
+        imapHost: host(),
+        imapPort: port(),
+        smtpHost: host(),
+        smtpPort: smtpPort,
         username: username(),
         password: password(),
       });
       setAddStatus("success");
 
-      // Refresh folders and switch to mail view
       await loadFolders();
       setView("mail");
     } catch (e) {
@@ -61,8 +62,8 @@ export default function SettingsView() {
   };
 
   const canSubmit = () =>
-    displayName().trim() !== "" &&
-    email().trim() !== "" &&
+    host().trim() !== "" &&
+    port() > 0 &&
     username().trim() !== "" &&
     password().trim() !== "";
 
@@ -78,77 +79,31 @@ export default function SettingsView() {
         <div class="settings-section">
           <h3 class="settings-section-title">Add Account</h3>
           <p class="settings-description">
-            Connect to ProtonMail Bridge or any IMAP/SMTP server.
+            Connect to ProtonMail Bridge or any IMAP server.
           </p>
 
           <div class="form">
-            <div class="form-row">
-              <label class="form-label">Display Name</label>
-              <input
-                class="form-input"
-                type="text"
-                placeholder="Kyle Kirwan"
-                value={displayName()}
-                onInput={(e) => setDisplayName(e.currentTarget.value)}
-              />
-            </div>
-
-            <div class="form-row">
-              <label class="form-label">Email Address</label>
-              <input
-                class="form-input"
-                type="email"
-                placeholder="you@protonmail.com"
-                value={email()}
-                onInput={(e) => setEmail(e.currentTarget.value)}
-              />
-            </div>
-
-            <div class="form-divider" />
-
             <div class="form-row-pair">
               <div class="form-row">
-                <label class="form-label">IMAP Host</label>
+                <label class="form-label">Hostname</label>
                 <input
                   class="form-input"
                   type="text"
-                  value={imapHost()}
-                  onInput={(e) => setImapHost(e.currentTarget.value)}
+                  placeholder="127.0.0.1"
+                  value={host()}
+                  onInput={(e) => setHost(e.currentTarget.value)}
                 />
               </div>
               <div class="form-row form-row-narrow">
-                <label class="form-label">IMAP Port</label>
+                <label class="form-label">Port</label>
                 <input
                   class="form-input"
                   type="number"
-                  value={imapPort()}
-                  onInput={(e) => setImapPort(parseInt(e.currentTarget.value) || 0)}
+                  value={port()}
+                  onInput={(e) => setPort(parseInt(e.currentTarget.value) || 0)}
                 />
               </div>
             </div>
-
-            <div class="form-row-pair">
-              <div class="form-row">
-                <label class="form-label">SMTP Host</label>
-                <input
-                  class="form-input"
-                  type="text"
-                  value={smtpHost()}
-                  onInput={(e) => setSmtpHost(e.currentTarget.value)}
-                />
-              </div>
-              <div class="form-row form-row-narrow">
-                <label class="form-label">SMTP Port</label>
-                <input
-                  class="form-input"
-                  type="number"
-                  value={smtpPort()}
-                  onInput={(e) => setSmtpPort(parseInt(e.currentTarget.value) || 0)}
-                />
-              </div>
-            </div>
-
-            <div class="form-divider" />
 
             <div class="form-row">
               <label class="form-label">Username</label>
@@ -166,10 +121,43 @@ export default function SettingsView() {
               <input
                 class="form-input"
                 type="password"
-                placeholder="Bridge password (not your ProtonMail password)"
+                placeholder="Bridge password"
                 value={password()}
                 onInput={(e) => setPassword(e.currentTarget.value)}
               />
+            </div>
+
+            <div class="form-row">
+              <label class="form-label">Security</label>
+              <div class="form-radio-group">
+                <label class="form-radio">
+                  <input
+                    type="radio"
+                    name="security"
+                    checked={security() === "starttls"}
+                    onChange={() => setSecurity("starttls")}
+                  />
+                  <span>STARTTLS</span>
+                </label>
+                <label class="form-radio">
+                  <input
+                    type="radio"
+                    name="security"
+                    checked={security() === "tls"}
+                    onChange={() => setSecurity("tls")}
+                  />
+                  <span>TLS/SSL</span>
+                </label>
+                <label class="form-radio">
+                  <input
+                    type="radio"
+                    name="security"
+                    checked={security() === "none"}
+                    onChange={() => setSecurity("none")}
+                  />
+                  <span>None</span>
+                </label>
+              </div>
             </div>
 
             {errorMsg() && <div class="form-error">{errorMsg()}</div>}

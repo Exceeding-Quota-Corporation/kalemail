@@ -45,16 +45,11 @@ impl SmtpSender {
 
         let transport = builder.build();
 
-        let from: Mailbox = if let Some(ref name) = config.from_name {
-            format!("{} <{}>", name, config.from_email)
-                .parse()
-                .map_err(|e| ProviderError::Smtp(format!("Invalid from address: {}", e)))?
-        } else {
-            config
-                .from_email
-                .parse()
-                .map_err(|e| ProviderError::Smtp(format!("Invalid from address: {}", e)))?
-        };
+        let addr: lettre::Address = config
+            .from_email
+            .parse()
+            .map_err(|e| ProviderError::Smtp(format!("Invalid from address: {}", e)))?;
+        let from = Mailbox::new(config.from_name.clone(), addr);
 
         Ok(Self { transport, from })
     }
