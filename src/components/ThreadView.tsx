@@ -1,20 +1,6 @@
-import { For, Show, onMount } from "solid-js";
-import { mailState, loadMessageBody } from "../stores/mailStore";
+import { For, Show, createEffect } from "solid-js";
+import { mailState, toggleThreadExpand, setThreadFocus } from "../stores/mailStore";
 import type { Message } from "../types";
-
-const COLORS = [
-  "#53a8b6", "#e8a87c", "#d67ab1", "#85dcb8",
-  "#c9b1ff", "#f6c971", "#ff8c94", "#89cff0",
-];
-
-function participantColor(email: string): string {
-  let hash = 0;
-  for (let i = 0; i < email.length; i++) {
-    hash = ((hash << 5) - hash) + email.charCodeAt(i);
-    hash |= 0;
-  }
-  return COLORS[Math.abs(hash) % COLORS.length];
-}
 
 function initial(msg: Message): string {
   const name = msg.envelope.from?.name;
@@ -24,64 +10,65 @@ function initial(msg: Message): string {
 }
 
 export default function ThreadView() {
-  let selectedRef: HTMLDivElement | undefined;
+  let containerRef: HTMLDivElement | undefined;
 
-  onMount(() => {
-    // Auto-scroll to selected message after render
-    if (selectedRef) {
-      requestAnimationFrame(() => selectedRef!.scrollIntoView({ block: "nearest" }));
-    }
+  // Auto-scroll to focused message when focus changes
+  createEffect(() => {
+    const idx = mailState.focusedThreadIndex;
+    if (idx < 0 || !containerRef) return;
+    const el = containerRef.querySelector(`[data-thread-idx="${idx}"]`);
+    if (el) el.scrollIntoView({ block: "nearest" });
   });
 
   const subject = () => {
     const first = mailState.threadMessages[0];
     if (!first) return "";
-    // Strip Re:/Fwd: prefixes to show the base subject
     return (first.envelope.subject ?? "(no subject)").replace(/^(Re|Fwd):\s*/i, "");
   };
 
   return (
-    <div class="thread-view">
+    <div class="thread-view" ref={containerRef}>
       <div class="thread-subject">{subject()}</div>
       <For each={mailState.threadMessages}>
-        {(msg) => {
-          const isSelected = () => msg.envelope.id === mailState.selectedEnvelopeId;
-          const color = () => participantColor(msg.envelope.from?.addr ?? "");
+        {(msg, i) => {
+          const isFocused = () => i() === mailState.focusedThreadIndex;
+          const isExpanded = () => mailState.expandedThreadIds.has(msg.envelope.id);
           const fromName = () => msg.envelope.from?.name ?? msg.envelope.from?.addr ?? "Unknown";
 
           return (
             <div
-              class={`thread-message ${isSelected() ? "selected" : ""}`}
-              ref={(el) => { if (isSelected()) selectedRef = el; }}
+              class={`thread-message ${isFocused() ? "focused" : ""} ${isExpanded() ? "expanded" : "collapsed"}`}
+              data-thread-idx={i()}
+              onClick={() => {
+                setThreadFocus(i());
+                toggleThreadExpand();
+              }}
             >
               <div class="thread-message-header">
-                <div
-                  class="thread-message-avatar"
-                  style={{ background: color() }}
-                >
+                <div class="thread-message-avatar">
                   {initial(msg)}
                 </div>
-                <div class="thread-message-meta">
-                  <div class="thread-message-from" style={{ color: color() }}>
-                    {fromName()}
+                <div class="thread-message-from">
+                  {fromName()}
+                </div>
+                <Show when={!isExpanded()}>
+                  <div class="thread-message-preview">
+                    {msg.envelope.preview ?? ""}
                   </div>
-                  <div class="thread-message-date">
-                    {new Date(msg.envelope.date).toLocaleString()}
-                  </div>
+                </Show>
+                <div class="thread-message-date">
+                  {new Date(msg.envelope.date).toLocaleString()}
                 </div>
               </div>
-              <div class="thread-message-body">
-                <Show when={msg.text_body} fallback={
-                  <div
-                    class="thread-message-load"
-                    onClick={() => loadMessageBody(msg.envelope.id)}
-                  >
-                    Load message...
-                  </div>
-                }>
-                  <pre class="message-text">{msg.text_body}</pre>
-                </Show>
-              </div>
+              <Show when={isExpanded()}>
+                <div class="thread-message-body">
+                  <Show when={msg.text_body} fallback={
+                    <div class="thread-message-loading">Loading...</div>
+                  }>
+                    <pre class="message-text">{msg.text_body}</pre>
+                  </Show>
+                </div>
+              </Show>
             </div>
           );
         }}

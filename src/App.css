@@ -10,6 +10,7 @@
   --border: #000000;
   --focus-border: #53a8b6;
   --selected-bg: #3a3d47;
+  --selected-bg-dim: #31333a;
   --status-bg: rgb(41, 44, 51);
 }
 
@@ -90,6 +91,10 @@ body {
   border-radius: 4px;
 }
 
+.pane:not(.focused) .folder-item.selected {
+  background: var(--selected-bg-dim);
+}
+
 .folder-item {
   display: flex;
   justify-content: space-between;
@@ -145,6 +150,10 @@ body {
   background: var(--selected-bg);
   color: var(--text-primary);
   border-radius: 4px;
+}
+
+.pane:not(.focused) .message-item.selected {
+  background: var(--selected-bg-dim);
 }
 
 .message-item.selected .message-from,
@@ -259,61 +268,82 @@ body {
 }
 
 .thread-message {
-  padding: 16px;
+  padding: 12px 16px;
   border-bottom: 1px solid var(--border);
 }
 
-.thread-message.selected {
-  background: rgba(255, 255, 255, 0.03);
+.thread-message.collapsed {
+  cursor: pointer;
+}
+
+.thread-message.collapsed:hover {
+  background: var(--bg-hover);
+}
+
+.thread-message.focused {
+  background: var(--selected-bg);
+}
+
+.pane:not(.focused) .thread-message.focused {
+  background: var(--selected-bg-dim);
 }
 
 .thread-message-header {
   display: flex;
   align-items: center;
   gap: 10px;
+}
+
+.thread-message.expanded .thread-message-header {
   margin-bottom: 12px;
 }
 
 .thread-message-avatar {
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 14px;
+  font-size: 12px;
   font-weight: 600;
-  color: var(--bg-primary);
+  color: var(--text-primary);
+  background: var(--bg-hover);
   flex-shrink: 0;
-}
-
-.thread-message-meta {
-  flex: 1;
-  min-width: 0;
 }
 
 .thread-message-from {
   font-size: 13px;
   font-weight: 500;
+  color: var(--text-primary);
+  flex-shrink: 0;
+}
+
+.thread-message-preview {
+  flex: 1;
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
 }
 
 .thread-message-date {
   font-size: 12px;
   color: var(--text-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+  margin-left: auto;
 }
 
 .thread-message-body {
-  padding-left: 42px;
+  padding-left: 38px;
 }
 
-.thread-message-load {
+.thread-message-loading {
   font-size: 13px;
   color: var(--text-muted);
-  cursor: pointer;
-}
-
-.thread-message-load:hover {
-  color: var(--text-secondary);
 }
 
 /* Command Palette */

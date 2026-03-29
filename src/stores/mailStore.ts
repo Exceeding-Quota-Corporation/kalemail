@@ -34,6 +34,8 @@ interface MailState {
   selectedEnvelopeId: number | null;
   currentMessage: Message | null;
   threadMessages: Message[];
+  focusedThreadIndex: number;
+  expandedThreadIds: Set<number>;
   isLoadingEnvelopes: boolean;
   isLoadingMessage: boolean;
 }
@@ -45,6 +47,8 @@ const [state, setState] = createStore<MailState>({
   selectedEnvelopeId: null,
   currentMessage: null,
   threadMessages: [],
+  focusedThreadIndex: -1,
+  expandedThreadIds: new Set(),
   isLoadingEnvelopes: false,
   isLoadingMessage: false,
 });
@@ -117,6 +121,13 @@ export async function selectEnvelope(envelopeId: number) {
     const selected = thread.find((m) => m.envelope.id === envelopeId) ?? thread[thread.length - 1] ?? null;
     setState("currentMessage", selected);
 
+    // Auto-expand only the most recent message, focus it
+    const lastIdx = thread.length - 1;
+    const expanded = new Set<number>();
+    if (lastIdx >= 0) expanded.add(thread[lastIdx].envelope.id);
+    setState("expandedThreadIds", expanded);
+    setState("focusedThreadIndex", lastIdx);
+
     const env = state.envelopes.find((e) => e.id === envelopeId);
     if (env && !env.is_read) {
       markReadTimer = setTimeout(async () => {
@@ -175,6 +186,34 @@ export function clearEnvelopeSelection() {
   setState("selectedEnvelopeId", null);
   setState("currentMessage", null);
   setState("threadMessages", []);
+}
+
+export function setThreadFocus(index: number) {
+  setState("focusedThreadIndex", index);
+}
+
+export function moveThreadFocus(delta: number) {
+  const len = state.threadMessages.length;
+  if (len === 0) return;
+  const next = Math.max(0, Math.min(state.focusedThreadIndex + delta, len - 1));
+  setState("focusedThreadIndex", next);
+}
+
+export function toggleThreadExpand() {
+  const msg = state.threadMessages[state.focusedThreadIndex];
+  if (!msg) return;
+  const id = msg.envelope.id;
+  const next = new Set(state.expandedThreadIds);
+  if (next.has(id)) {
+    next.delete(id);
+  } else {
+    next.add(id);
+    // Trigger lazy body load if needed
+    if (!msg.text_body && !msg.html_body) {
+      loadMessageBody(id);
+    }
+  }
+  setState("expandedThreadIds", next);
 }
 
 export async function loadMessageBody(envelopeId: number) {

@@ -1,4 +1,4 @@
-import { mailState, selectFolder, selectEnvelope, clearEnvelopeSelection, refreshCurrentFolder, archiveSelected, orderedFolders, deduplicatedEnvelopes } from "../stores/mailStore";
+import { mailState, selectFolder, selectEnvelope, clearEnvelopeSelection, refreshCurrentFolder, archiveSelected, orderedFolders, deduplicatedEnvelopes, moveThreadFocus, toggleThreadExpand } from "../stores/mailStore";
 import { uiState, setActivePane, setView, openPalette, closePalette } from "../stores/uiStore";
 import { composeState, startCompose, startReply, startReplyAll, startForward, sendCompose, cancelCompose } from "../stores/composeStore";
 import { log } from "../lib/debug";
@@ -186,12 +186,16 @@ function moveSelection(delta: number) {
     if (deduped[next]) {
       selectEnvelope(deduped[next].id);
     }
+  } else if (uiState.activePane === "message") {
+    moveThreadFocus(delta);
   }
 }
 
 function openSelected() {
   if (uiState.activePane === "list" && mailState.selectedEnvelopeId !== null) {
     setActivePane("message");
+  } else if (uiState.activePane === "message") {
+    toggleThreadExpand();
   }
 }
 
