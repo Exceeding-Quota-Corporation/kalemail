@@ -6,6 +6,7 @@ use mail_parser::{MessageParser, MimeHeaders};
 use tracing::debug;
 
 use super::connection::ImapSession;
+use crate::decode::decode_rfc2047;
 use crate::ProviderError;
 
 /// List all mailboxes/folders for the account.
@@ -68,7 +69,7 @@ pub async fn fetch_envelopes(
     };
 
     let fetches: Vec<_> = session
-        .uid_fetch(&uid_range, "(UID FLAGS ENVELOPE RFC822.SIZE BODY.PEEK[TEXT]<0.200>)")
+        .uid_fetch(&uid_range, "(UID FLAGS ENVELOPE RFC822.SIZE)")
         .await
         .map_err(|e| ProviderError::Imap(format!("UID FETCH failed: {}", e)))?
         .try_collect()
@@ -187,11 +188,11 @@ fn parse_envelope(fetch: &Fetch, account_id: &str, folder_id: i64) -> Option<Env
     let subject = env
         .subject
         .as_ref()
-        .map(|s| String::from_utf8_lossy(s).to_string());
+        .map(|s| decode_rfc2047(&String::from_utf8_lossy(s)));
 
     let from = env.from.as_ref().and_then(|addrs| {
         addrs.first().map(|a| Address {
-            name: a.name.as_ref().map(|s| String::from_utf8_lossy(s).to_string()),
+            name: a.name.as_ref().map(|s| decode_rfc2047(&String::from_utf8_lossy(s))),
             addr: format!(
                 "{}@{}",
                 a.mailbox
@@ -213,7 +214,7 @@ fn parse_envelope(fetch: &Fetch, account_id: &str, folder_id: i64) -> Option<Env
             addrs
                 .iter()
                 .map(|a| Address {
-                    name: a.name.as_ref().map(|s| String::from_utf8_lossy(s).to_string()),
+                    name: a.name.as_ref().map(|s| decode_rfc2047(&String::from_utf8_lossy(s))),
                     addr: format!(
                         "{}@{}",
                         a.mailbox
@@ -237,7 +238,7 @@ fn parse_envelope(fetch: &Fetch, account_id: &str, folder_id: i64) -> Option<Env
             addrs
                 .iter()
                 .map(|a| Address {
-                    name: a.name.as_ref().map(|s| String::from_utf8_lossy(s).to_string()),
+                    name: a.name.as_ref().map(|s| decode_rfc2047(&String::from_utf8_lossy(s))),
                     addr: format!(
                         "{}@{}",
                         a.mailbox
@@ -276,10 +277,7 @@ fn parse_envelope(fetch: &Fetch, account_id: &str, folder_id: i64) -> Option<Env
 
     let size_bytes = fetch.size;
 
-    let preview = fetch.text().map(|t| {
-        let s = String::from_utf8_lossy(t);
-        s.chars().take(200).collect()
-    });
+    let preview: Option<String> = None;
 
     Some(Envelope {
         id: 0,

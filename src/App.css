@@ -154,9 +154,15 @@ body {
   font-weight: 600;
 }
 
+.message-row-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 2px;
+}
+
 .message-from {
   font-size: 13px;
-  margin-bottom: 2px;
 }
 
 .message-subject {
@@ -178,7 +184,8 @@ body {
 .message-date {
   font-size: 11px;
   color: var(--text-muted);
-  margin-top: 4px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 /* Message view */

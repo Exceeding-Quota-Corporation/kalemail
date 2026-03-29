@@ -35,8 +35,9 @@ pub async fn add_account(
 
     state.store.insert_account(&account)?;
 
-    // TODO: store password in OS keychain instead of nowhere
-    // For now we create the provider with the password in memory
+    // Store password in OS keychain
+    crate::keychain::store_password(&account_id, &password)
+        .map_err(|e| AppError::Internal(format!("Failed to store password: {}", e)))?;
     let imap_config = ImapConfig {
         host: imap_host,
         port: imap_port,

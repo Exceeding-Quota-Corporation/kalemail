@@ -89,14 +89,16 @@ function MailView() {
                   selectEnvelope(env.id);
                 }}
               >
-                <div class="message-from">
-                  {env.from?.name ?? env.from?.addr ?? "Unknown"}
+                <div class="message-row-top">
+                  <div class="message-from">
+                    {env.from?.name ?? env.from?.addr ?? "Unknown"}
+                  </div>
+                  <div class="message-date">
+                    {new Date(env.date).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+                  </div>
                 </div>
                 <div class="message-subject">{env.subject ?? "(no subject)"}</div>
                 <div class="message-preview">{env.preview ?? ""}</div>
-                <div class="message-date">
-                  {new Date(env.date).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
-                </div>
               </div>
             )}
           </For>

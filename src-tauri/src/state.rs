@@ -49,8 +49,13 @@ impl AppState {
             let Some(smtp_port) = account.smtp_port else { continue };
             let Some(username) = &account.username else { continue };
 
-            // TODO: read password from OS keychain; for now use empty string
-            let password = String::new();
+            let password = match crate::keychain::get_password(&account.id) {
+                Ok(p) => p,
+                Err(e) => {
+                    warn!("Failed to get password from keychain for {}: {}", account.email, e);
+                    continue;
+                }
+            };
 
             let imap_config = ImapConfig {
                 host: imap_host.clone(),

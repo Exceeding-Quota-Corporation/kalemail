@@ -1,3 +1,4 @@
+pub mod decode;
 pub mod traits;
 pub mod imap_smtp;
 
