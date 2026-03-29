@@ -3,7 +3,7 @@ use chrono::{DateTime, Utc};
 use futures::TryStreamExt;
 use kalemail_core::{Address, Attachment, Envelope, Folder, Message, SpecialUse};
 use mail_parser::{MessageParser, MimeHeaders};
-use tracing::debug;
+use tracing::{debug, warn};
 
 use super::connection::ImapSession;
 use crate::decode::decode_rfc2047;
@@ -28,14 +28,27 @@ pub async fn list_folders(
         let path = mb.name().to_string();
         let special_use = detect_special_use(&name, mb.attributes());
 
+        // Get message counts from server via STATUS command
+        let (total_count, unread_count) = match session.status(&path, "(MESSAGES UNSEEN)").await {
+            Ok(status) => {
+                let total = status.exists;
+                let unseen = status.unseen.unwrap_or(0);
+                (total, unseen)
+            }
+            Err(e) => {
+                debug!("STATUS {} failed: {}, using 0", path, e);
+                (0, 0)
+            }
+        };
+
         folders.push(Folder {
             id: 0,
             account_id: account_id.to_string(),
             name: display_name(&name),
             path,
             special_use,
-            total_count: 0,
-            unread_count: 0,
+            total_count,
+            unread_count,
         });
     }
 
@@ -87,17 +100,29 @@ where
 
         debug!("Fetching seq {} from {} ({}/{} of {})", seq_range, folder, all_envelopes.len(), limit, total);
 
-        let fetches: Vec<_> = session
+        let fetch_result = session
             .fetch(&seq_range, "(UID FLAGS ENVELOPE RFC822.SIZE)")
-            .await
-            .map_err(|e| ProviderError::Imap(format!("FETCH failed: {}", e)))?
-            .try_collect()
-            .await
-            .map_err(|e| ProviderError::Imap(format!("FETCH stream failed: {}", e)))?;
+            .await;
 
-        for fetch in &fetches {
-            if let Some(envelope) = parse_envelope(fetch, account_id, folder_id) {
-                all_envelopes.push(envelope);
+        match fetch_result {
+            Ok(stream) => {
+                match stream.try_collect::<Vec<_>>().await {
+                    Ok(fetches) => {
+                        for fetch in &fetches {
+                            if let Some(envelope) = parse_envelope(fetch, account_id, folder_id) {
+                                all_envelopes.push(envelope);
+                            }
+                        }
+                    }
+                    Err(e) => {
+                        warn!("FETCH stream error for seq {} in {}: {}, stopping", seq_range, folder, e);
+                        break;
+                    }
+                }
+            }
+            Err(e) => {
+                warn!("FETCH failed for seq {} in {}: {}, stopping", seq_range, folder, e);
+                break;
             }
         }
 

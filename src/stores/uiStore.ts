@@ -1,3 +1,4 @@
+import { createSignal } from "solid-js";
 import { createStore } from "solid-js/store";
 import { log } from "../lib/debug";
 
@@ -8,26 +9,22 @@ interface UiState {
   activePane: Pane;
   paletteOpen: boolean;
   currentView: View;
-  /** Folder names currently syncing */
-  syncingFolders: string[];
-  /** Latest sync status text to display */
-  syncText: string;
 }
 
 const [state, setState] = createStore<UiState>({
   activePane: "list",
   paletteOpen: false,
   currentView: "mail",
-  syncingFolders: [],
-  syncText: "",
 });
 
 export const uiState = state;
 
-export function setActivePane(pane: Pane) {
-  log("ui", `setActivePane: ${pane}`);
-  setState("activePane", pane);
-}
+// Sync state uses signals for reliable reactivity
+const [syncText, setSyncTextSignal] = createSignal("");
+const [activeSyncCount, setActiveSyncCount] = createSignal(0);
+
+export const getSyncText = syncText;
+export const isSyncing = () => activeSyncCount() > 0;
 
 export interface SyncEvent {
   type: "start" | "progress" | "done" | "error";
@@ -43,30 +40,31 @@ export function handleSyncEvent(event: SyncEvent) {
 
   switch (event.type) {
     case "start":
-      if (!state.syncingFolders.includes(event.folder)) {
-        setState("syncingFolders", [...state.syncingFolders, event.folder]);
-      }
-      setState("syncText", `Syncing ${event.folder}...`);
+      setActiveSyncCount((n) => n + 1);
+      setSyncTextSignal(`Syncing ${event.folder}...`);
       break;
     case "progress":
-      setState("syncText", `Fetching ${event.folder}... ${event.fetched}/${event.total}`);
+      setSyncTextSignal(`Fetching ${event.folder}... ${event.fetched}/${event.total}`);
       break;
-    case "done": {
-      const remaining = state.syncingFolders.filter((f) => f !== event.folder);
-      setState("syncingFolders", remaining);
-      setState("syncText", remaining.length > 0 ? `Syncing ${remaining[0]}...` : "");
+    case "done":
+      setActiveSyncCount((n) => Math.max(0, n - 1));
+      if (activeSyncCount() <= 0) {
+        setSyncTextSignal("");
+      }
       break;
-    }
-    case "error": {
-      const remaining = state.syncingFolders.filter((f) => f !== event.folder);
-      setState("syncingFolders", remaining);
-      setState("syncText", remaining.length > 0 ? `Syncing ${remaining[0]}...` : "");
+    case "error":
+      setActiveSyncCount((n) => Math.max(0, n - 1));
+      if (activeSyncCount() <= 0) {
+        setSyncTextSignal("");
+      }
       break;
-    }
   }
 }
 
-export const isSyncing = () => state.syncingFolders.length > 0;
+export function setActivePane(pane: Pane) {
+  log("ui", `setActivePane: ${pane}`);
+  setState("activePane", pane);
+}
 
 export function openPalette() {
   log("ui", "openPalette");

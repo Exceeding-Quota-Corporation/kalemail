@@ -34,6 +34,10 @@ export async function loadFolders() {
   }
 }
 
+// Track when each folder was last synced (in-memory, resets on page reload)
+const lastSynced: Record<number, number> = {};
+const SYNC_COOLDOWN_MS = 5 * 60 * 1000; // 5 minutes
+
 export async function selectFolder(folderId: number) {
   setState("selectedFolderId", folderId);
   setState("selectedEnvelopeId", null);
@@ -44,19 +48,38 @@ export async function selectFolder(folderId: number) {
     const cached = await commands.listMessages(folderId, 0, 50);
     setState("envelopes", cached);
 
-    // Sync in background — sync events drive the status indicator
-    commands.syncFolder(folderId).then(async () => {
-      const fresh = await commands.listMessages(folderId, 0, 50);
-      if (state.selectedFolderId === folderId) {
-        setState("envelopes", fresh);
-      }
-    });
+    // Only sync from IMAP if we haven't recently, or if folder has no cached messages
+    const now = Date.now();
+    const needsSync = !lastSynced[folderId] || (now - lastSynced[folderId]) > SYNC_COOLDOWN_MS || cached.length === 0;
+
+    if (needsSync) {
+      commands.syncFolder(folderId).then(async () => {
+        lastSynced[folderId] = Date.now();
+        const fresh = await commands.listMessages(folderId, 0, 50);
+        if (state.selectedFolderId === folderId) {
+          setState("envelopes", fresh);
+        }
+        // Refresh folder list so sidebar badges update
+        const folders = await commands.listFolders();
+        setState("folders", folders);
+      });
+    }
   } finally {
     setState("isLoadingEnvelopes", false);
   }
 }
 
+let markReadTimer: ReturnType<typeof setTimeout> | null = null;
+
 export async function selectEnvelope(envelopeId: number) {
+  if (envelopeId === state.selectedEnvelopeId) return;
+
+  // Cancel pending mark-as-read from previous selection
+  if (markReadTimer) {
+    clearTimeout(markReadTimer);
+    markReadTimer = null;
+  }
+
   setState("selectedEnvelopeId", envelopeId);
   setState("isLoadingMessage", true);
 
@@ -66,11 +89,15 @@ export async function selectEnvelope(envelopeId: number) {
 
     const env = state.envelopes.find((e) => e.id === envelopeId);
     if (env && !env.is_read) {
-      await commands.markRead(envelopeId, true);
-      const idx = state.envelopes.findIndex((e) => e.id === envelopeId);
-      if (idx !== -1) {
-        setState("envelopes", idx, "is_read", true);
-      }
+      markReadTimer = setTimeout(async () => {
+        markReadTimer = null;
+        if (state.selectedEnvelopeId !== envelopeId) return;
+        await commands.markRead(envelopeId, true);
+        const idx = state.envelopes.findIndex((e) => e.id === envelopeId);
+        if (idx !== -1) {
+          setState("envelopes", idx, "is_read", true);
+        }
+      }, 2000);
     }
   } finally {
     setState("isLoadingMessage", false);
@@ -93,15 +120,33 @@ export async function archiveSelected() {
   await loadFolders();
 }
 
+export async function markUnread() {
+  const envelopeId = state.selectedEnvelopeId;
+  if (envelopeId === null) return;
+
+  await commands.markRead(envelopeId, false);
+  const idx = state.envelopes.findIndex((e) => e.id === envelopeId);
+  if (idx !== -1) {
+    setState("envelopes", idx, "is_read", false);
+  }
+}
+
 export function clearEnvelopeSelection() {
   setState("selectedEnvelopeId", null);
   setState("currentMessage", null);
 }
 
 export async function refreshCurrentFolder() {
-  if (state.selectedFolderId !== null) {
-    await commands.syncFolder(state.selectedFolderId);
-    await selectFolder(state.selectedFolderId);
+  const folderId = state.selectedFolderId;
+  if (folderId !== null) {
+    // Force sync, bypass cooldown — but preserve current selection
+    delete lastSynced[folderId];
+    await commands.syncFolder(folderId);
+    lastSynced[folderId] = Date.now();
+    const fresh = await commands.listMessages(folderId, 0, 50);
+    if (state.selectedFolderId === folderId) {
+      setState("envelopes", fresh);
+    }
   }
   await loadFolders();
 }

@@ -195,7 +195,7 @@ async fn do_incremental_sync(
 
     let mut session = connect(imap_config).await?;
 
-    // Ensure folder exists in store
+    // Sync folder list and counts from server
     let folders = imap::list_folders(&mut session, account_id).await?;
     for f in &folders {
         store.upsert_folder(
@@ -205,6 +205,7 @@ async fn do_incremental_sync(
             f.special_use.as_ref(),
             None,
         )?;
+        store.set_folder_counts(account_id, &f.path, f.total_count, f.unread_count)?;
     }
 
     // Find the folder_id for this path
@@ -244,8 +245,6 @@ async fn do_incremental_sync(
             env.size_bytes,
         )?;
     }
-
-    store.update_folder_counts(folder_id)?;
 
     info!("Synced {} envelopes for {}/{}", new_count, account_id, folder_path);
     crate::sync_event::emit(app_handle, crate::sync_event::SyncEvent::Done {

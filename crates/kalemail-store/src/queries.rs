@@ -197,6 +197,23 @@ impl Store {
         })
     }
 
+    pub fn set_folder_counts(
+        &self,
+        account_id: &str,
+        path: &str,
+        total_count: u32,
+        unread_count: u32,
+    ) -> Result<(), StoreError> {
+        self.with_conn(|conn| {
+            conn.execute(
+                "UPDATE folders SET total_count = ?1, unread_count = ?2
+                 WHERE account_id = ?3 AND path = ?4",
+                rusqlite::params![total_count, unread_count, account_id, path],
+            )?;
+            Ok(())
+        })
+    }
+
     pub fn get_setting(&self, key: &str) -> Result<Option<String>, StoreError> {
         self.with_conn(|conn| {
             let mut stmt = conn.prepare("SELECT value FROM settings WHERE key = ?1")?;

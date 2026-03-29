@@ -74,12 +74,7 @@ pub async fn sync_folder(
 
     let _ = session.logout().await;
 
-    // Clear existing envelopes for this folder and re-insert
-    let existing = state.store.list_envelopes(folder_id, 0, 100000)?;
-    for env in &existing {
-        state.store.delete_envelope(env.id)?;
-    }
-
+    // Upsert fetched envelopes (ON CONFLICT preserves existing row IDs)
     for env in &envelopes {
         state.store.upsert_envelope(
             &account_id,
@@ -100,7 +95,36 @@ pub async fn sync_folder(
         )?;
     }
 
-    state.store.update_folder_counts(folder_id)?;
+    // Remove local envelopes whose UID is no longer in the fetched set
+    let fetched_uids: std::collections::HashSet<u32> = envelopes.iter().map(|e| e.uid).collect();
+    let existing = state.store.list_envelopes(folder_id, 0, 100000)?;
+    for env in &existing {
+        if !fetched_uids.contains(&env.uid) {
+            state.store.delete_envelope(env.id)?;
+        }
+    }
+
+    // Fetch server-authoritative folder counts via IMAP STATUS
+    {
+        let mut session2 = connect(&imap_config)
+            .await
+            .map_err(|e| AppError::Internal(format!("Connect for STATUS failed: {}", e)))?;
+        let server_folders = imap::list_folders(&mut session2, &account_id)
+            .await
+            .map_err(|e| AppError::Internal(format!("list_folders failed: {}", e)))?;
+        let _ = session2.logout().await;
+
+        for f in &server_folders {
+            state.store.upsert_folder(
+                &account_id,
+                &f.name,
+                &f.path,
+                f.special_use.as_ref(),
+                None,
+            )?;
+            state.store.set_folder_counts(&account_id, &f.path, f.total_count, f.unread_count)?;
+        }
+    }
 
     sync_event::emit(&app_handle, SyncEvent::Done {
         folder: folder_name,

@@ -1,6 +1,6 @@
 import { createSignal, createMemo, For, Show } from "solid-js";
 import { uiState, closePalette, setView } from "../stores/uiStore";
-import type { View } from "../stores/uiStore";
+import { markUnread } from "../stores/mailStore";
 
 interface PaletteCommand {
   id: string;
@@ -10,6 +10,15 @@ interface PaletteCommand {
 }
 
 const commands: PaletteCommand[] = [
+  {
+    id: "mark-unread",
+    label: "Mark as Unread",
+    shortcut: "u",
+    action: () => {
+      markUnread();
+      closePalette();
+    },
+  },
   {
     id: "settings",
     label: "Settings",

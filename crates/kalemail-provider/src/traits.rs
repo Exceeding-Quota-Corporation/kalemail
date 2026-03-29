@@ -41,6 +41,7 @@ pub trait MailProvider: Send + Sync {
         folder: &str,
         uid: u32,
         flags: &[Flag],
+        add: bool,
     ) -> Result<(), ProviderError>;
 
     async fn idle(

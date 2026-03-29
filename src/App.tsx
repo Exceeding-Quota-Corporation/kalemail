@@ -1,6 +1,6 @@
-import { onMount, For, Show, Switch, Match } from "solid-js";
+import { onMount, onCleanup, For, Show, Switch, Match } from "solid-js";
 import { mailState, loadFolders, selectFolder, selectEnvelope, refreshCurrentFolder } from "./stores/mailStore";
-import { uiState, isSyncing, setActivePane, handleSyncEvent } from "./stores/uiStore";
+import { uiState, isSyncing, getSyncText, setActivePane, handleSyncEvent } from "./stores/uiStore";
 import { onNewMail, onSyncEvent } from "./lib/events";
 import { initKeyboardHandler } from "./keyboard/handler";
 import CommandPalette from "./components/CommandPalette";
@@ -11,12 +11,17 @@ function App() {
     initKeyboardHandler();
     await loadFolders();
 
-    onNewMail(async () => {
+    const unlistenMail = await onNewMail(async () => {
       await refreshCurrentFolder();
     });
 
-    onSyncEvent((event) => {
+    const unlistenSync = await onSyncEvent((event) => {
       handleSyncEvent(event);
+    });
+
+    onCleanup(() => {
+      unlistenMail();
+      unlistenSync();
     });
   });
 
@@ -43,7 +48,7 @@ function App() {
           <Show when={isSyncing()}>
             <span class="sync-dot" />
           </Show>
-          {isSyncing() ? uiState.syncText : ""}
+          {getSyncText()}
         </span>
       </div>
 

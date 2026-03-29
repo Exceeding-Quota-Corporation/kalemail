@@ -140,6 +140,7 @@ impl MailProvider for ImapSmtpProvider {
         folder: &str,
         uid: u32,
         flags: &[Flag],
+        add: bool,
     ) -> Result<(), ProviderError> {
         let mut session = connect(&self.imap_config).await?;
         session
@@ -156,7 +157,8 @@ impl MailProvider for ImapSmtpProvider {
             })
             .collect();
 
-        let flags_param = format!("FLAGS ({})", flag_str.join(" "));
+        let prefix = if add { "+FLAGS" } else { "-FLAGS" };
+        let flags_param = format!("{} ({})", prefix, flag_str.join(" "));
         let _: Vec<_> = session
             .uid_store(uid.to_string(), &flags_param)
             .await

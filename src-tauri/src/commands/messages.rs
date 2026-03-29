@@ -79,16 +79,12 @@ pub async fn mark_read(
         if let Some(provider) = providers.get(&msg.envelope.account_id) {
             let folders = store.list_folders()?;
             if let Some(folder) = folders.iter().find(|f| f.id == msg.envelope.folder_id) {
-                let flags = if is_read {
-                    vec![kalemail_core::Flag::Read]
-                } else {
-                    vec![]
-                };
+                let flags = vec![kalemail_core::Flag::Read];
                 let provider = provider.clone();
                 let folder_path = folder.path.clone();
                 let uid = msg.envelope.uid;
                 tokio::spawn(async move {
-                    if let Err(e) = provider.set_flags(&folder_path, uid, &flags).await {
+                    if let Err(e) = provider.set_flags(&folder_path, uid, &flags, is_read).await {
                         tracing::warn!("Failed to sync read flag to server: {}", e);
                     }
                 });
