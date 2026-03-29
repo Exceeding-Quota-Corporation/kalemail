@@ -11,6 +11,20 @@ pub struct Store {
 }
 
 impl Store {
+    pub fn new_in_memory() -> Result<Self, StoreError> {
+        let conn = Connection::open_in_memory()?;
+        conn.execute_batch(
+            "PRAGMA journal_mode = WAL;
+             PRAGMA synchronous = NORMAL;
+             PRAGMA foreign_keys = ON;",
+        )?;
+        let store = Self {
+            conn: Mutex::new(conn),
+        };
+        store.run_migrations()?;
+        Ok(store)
+    }
+
     pub fn new(db_path: &PathBuf) -> Result<Self, StoreError> {
         let conn = Connection::open(db_path)?;
 

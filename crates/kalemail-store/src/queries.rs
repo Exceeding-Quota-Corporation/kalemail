@@ -1,10 +1,168 @@
-use kalemail_core::{Attachment, Envelope, Folder, Message};
+use kalemail_core::{Account, Address, Attachment, Envelope, Folder, Message, SpecialUse};
 
 use crate::db::Store;
 use crate::models::{envelope_from_row, folder_from_row};
 use crate::StoreError;
 
 impl Store {
+    // ---- Write methods ----
+
+    pub fn insert_account(&self, account: &Account) -> Result<(), StoreError> {
+        self.with_conn(|conn| {
+            conn.execute(
+                "INSERT INTO accounts (id, display_name, email, provider, imap_host, imap_port, smtp_host, smtp_port, username)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                rusqlite::params![
+                    account.id,
+                    account.display_name,
+                    account.email,
+                    account.provider,
+                    account.imap_host,
+                    account.imap_port,
+                    account.smtp_host,
+                    account.smtp_port,
+                    account.username,
+                ],
+            )?;
+            Ok(())
+        })
+    }
+
+    pub fn upsert_folder(
+        &self,
+        account_id: &str,
+        name: &str,
+        path: &str,
+        special_use: Option<&SpecialUse>,
+        uid_validity: Option<u32>,
+    ) -> Result<i64, StoreError> {
+        self.with_conn(|conn| {
+            let special_use_str = special_use.map(|s| {
+                serde_json::to_string(s).unwrap().trim_matches('"').to_string()
+            });
+            conn.execute(
+                "INSERT INTO folders (account_id, name, path, special_use, uid_validity)
+                 VALUES (?1, ?2, ?3, ?4, ?5)
+                 ON CONFLICT(account_id, path) DO UPDATE SET
+                    name = excluded.name,
+                    special_use = excluded.special_use,
+                    uid_validity = excluded.uid_validity",
+                rusqlite::params![account_id, name, path, special_use_str, uid_validity],
+            )?;
+            Ok(conn.last_insert_rowid())
+        })
+    }
+
+    pub fn upsert_envelope(
+        &self,
+        account_id: &str,
+        folder_id: i64,
+        uid: u32,
+        message_id: Option<&str>,
+        subject: Option<&str>,
+        from: Option<&Address>,
+        to: &[Address],
+        cc: &[Address],
+        date: &str,
+        is_read: bool,
+        is_flagged: bool,
+        is_answered: bool,
+        has_attachments: bool,
+        preview: Option<&str>,
+        size_bytes: Option<u64>,
+    ) -> Result<i64, StoreError> {
+        self.with_conn(|conn| {
+            let to_json = serde_json::to_string(to)?;
+            let cc_json = serde_json::to_string(cc)?;
+            conn.execute(
+                "INSERT INTO envelopes (account_id, folder_id, uid, message_id, subject,
+                    from_name, from_addr, to_addrs, cc_addrs, date,
+                    is_read, is_flagged, is_answered, has_attachments, preview, size_bytes)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)
+                 ON CONFLICT(folder_id, uid) DO UPDATE SET
+                    subject = excluded.subject,
+                    from_name = excluded.from_name,
+                    from_addr = excluded.from_addr,
+                    to_addrs = excluded.to_addrs,
+                    cc_addrs = excluded.cc_addrs,
+                    is_read = excluded.is_read,
+                    is_flagged = excluded.is_flagged,
+                    is_answered = excluded.is_answered,
+                    has_attachments = excluded.has_attachments,
+                    preview = excluded.preview,
+                    size_bytes = excluded.size_bytes",
+                rusqlite::params![
+                    account_id,
+                    folder_id,
+                    uid,
+                    message_id,
+                    subject,
+                    from.and_then(|a| a.name.as_deref()),
+                    from.map(|a| a.addr.as_str()),
+                    to_json,
+                    cc_json,
+                    date,
+                    is_read as i32,
+                    is_flagged as i32,
+                    is_answered as i32,
+                    has_attachments as i32,
+                    preview,
+                    size_bytes,
+                ],
+            )?;
+            Ok(conn.last_insert_rowid())
+        })
+    }
+
+    pub fn insert_body(
+        &self,
+        envelope_id: i64,
+        text_body: Option<&str>,
+        html_body: Option<&str>,
+        raw_mime: Option<&[u8]>,
+    ) -> Result<(), StoreError> {
+        self.with_conn(|conn| {
+            conn.execute(
+                "INSERT OR REPLACE INTO bodies (envelope_id, text_body, html_body, raw_mime)
+                 VALUES (?1, ?2, ?3, ?4)",
+                rusqlite::params![envelope_id, text_body, html_body, raw_mime],
+            )?;
+            Ok(())
+        })
+    }
+
+    pub fn insert_attachment(
+        &self,
+        envelope_id: i64,
+        filename: Option<&str>,
+        content_type: &str,
+        size_bytes: Option<u64>,
+        content_id: Option<&str>,
+    ) -> Result<i64, StoreError> {
+        self.with_conn(|conn| {
+            conn.execute(
+                "INSERT INTO attachments (envelope_id, filename, content_type, size_bytes, content_id)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                rusqlite::params![envelope_id, filename, content_type, size_bytes, content_id],
+            )?;
+            Ok(conn.last_insert_rowid())
+        })
+    }
+
+    pub fn update_folder_counts(&self, folder_id: i64) -> Result<(), StoreError> {
+        self.with_conn(|conn| {
+            conn.execute(
+                "UPDATE folders SET
+                    total_count = (SELECT COUNT(*) FROM envelopes WHERE folder_id = ?1),
+                    unread_count = (SELECT COUNT(*) FROM envelopes WHERE folder_id = ?1 AND is_read = 0)",
+                rusqlite::params![folder_id],
+            )?;
+            Ok(())
+        })
+    }
+
+    // ---- Read methods ----
+
     pub fn list_folders(&self) -> Result<Vec<Folder>, StoreError> {
         self.with_conn(|conn| {
             let mut stmt = conn.prepare(
