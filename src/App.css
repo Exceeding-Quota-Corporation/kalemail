@@ -127,10 +127,20 @@ body {
   margin: 20px 0;
 }
 
+.folder-counts {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
 .folder-badge {
   font-size: 11px;
   color: var(--text-muted);
-  font-weight: 600;
+}
+
+.folder-badge.unread {
+  color: var(--text-primary);
 }
 
 .empty-state {

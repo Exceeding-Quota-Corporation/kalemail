@@ -100,9 +100,14 @@ function MailView() {
                 }}
               >
                 <span class="folder-name">{folder.name}</span>
-                <Show when={folder.unread_count > 0}>
-                  <span class="folder-badge">{folder.unread_count}</span>
-                </Show>
+                <span class="folder-counts">
+                  <Show when={folder.unread_count > 0}>
+                    <span class="folder-badge unread">{folder.unread_count}</span>
+                  </Show>
+                  <Show when={folder.total_count > 0}>
+                    <span class="folder-badge total">{folder.total_count}</span>
+                  </Show>
+                </span>
               </div>
             )}
           </For>
