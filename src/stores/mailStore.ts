@@ -17,12 +17,23 @@ export function orderedFolders(folders: Folder[]): Folder[] {
 
 export { isPrimary, isDanger };
 
+export function deduplicatedEnvelopes(): Envelope[] {
+  const seen = new Set<string>();
+  return state.envelopes.filter((env) => {
+    const key = env.thread_id ?? `__${env.id}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 interface MailState {
   folders: Folder[];
   selectedFolderId: number | null;
   envelopes: Envelope[];
   selectedEnvelopeId: number | null;
   currentMessage: Message | null;
+  threadMessages: Message[];
   isLoadingEnvelopes: boolean;
   isLoadingMessage: boolean;
 }
@@ -33,6 +44,7 @@ const [state, setState] = createStore<MailState>({
   envelopes: [],
   selectedEnvelopeId: null,
   currentMessage: null,
+  threadMessages: [],
   isLoadingEnvelopes: false,
   isLoadingMessage: false,
 });
@@ -57,6 +69,7 @@ export async function selectFolder(folderId: number) {
   setState("selectedFolderId", folderId);
   setState("selectedEnvelopeId", null);
   setState("currentMessage", null);
+  setState("threadMessages", []);
   setState("isLoadingEnvelopes", true);
 
   try {
@@ -99,8 +112,10 @@ export async function selectEnvelope(envelopeId: number) {
   setState("isLoadingMessage", true);
 
   try {
-    const message = await commands.getMessage(envelopeId);
-    setState("currentMessage", message);
+    const thread = await commands.getThread(envelopeId);
+    setState("threadMessages", thread);
+    const selected = thread.find((m) => m.envelope.id === envelopeId) ?? thread[thread.length - 1] ?? null;
+    setState("currentMessage", selected);
 
     const env = state.envelopes.find((e) => e.id === envelopeId);
     if (env && !env.is_read) {
@@ -159,6 +174,16 @@ export async function markUnread() {
 export function clearEnvelopeSelection() {
   setState("selectedEnvelopeId", null);
   setState("currentMessage", null);
+  setState("threadMessages", []);
+}
+
+export async function loadMessageBody(envelopeId: number) {
+  const message = await commands.getMessage(envelopeId);
+  if (message) {
+    setState("threadMessages", (prev) =>
+      prev.map((m) => (m.envelope.id === envelopeId ? message : m))
+    );
+  }
 }
 
 export async function refreshCurrentFolder() {

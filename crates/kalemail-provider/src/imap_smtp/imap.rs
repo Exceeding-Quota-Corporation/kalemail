@@ -206,6 +206,8 @@ pub async fn fetch_body(
         folder_id: 0,
         uid,
         message_id: None,
+        in_reply_to: None,
+        thread_id: None,
         subject: parsed.subject().map(|s| s.to_string()),
         from: None,
         to: vec![],
@@ -316,6 +318,11 @@ fn parse_envelope(fetch: &Fetch, account_id: &str, folder_id: i64) -> Option<Env
         .as_ref()
         .map(|s| String::from_utf8_lossy(s).to_string());
 
+    let in_reply_to = env
+        .in_reply_to
+        .as_ref()
+        .map(|s| String::from_utf8_lossy(s).to_string());
+
     let flags: Vec<_> = fetch.flags().collect();
     let is_read = flags.iter().any(|f| matches!(f, async_imap::types::Flag::Seen));
     let is_flagged = flags.iter().any(|f| matches!(f, async_imap::types::Flag::Flagged));
@@ -331,6 +338,8 @@ fn parse_envelope(fetch: &Fetch, account_id: &str, folder_id: i64) -> Option<Env
         folder_id,
         uid,
         message_id,
+        in_reply_to,
+        thread_id: None, // computed at upsert time
         subject,
         from,
         to,

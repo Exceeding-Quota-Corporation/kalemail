@@ -6,6 +6,16 @@ use kalemail_core::{Address, OutgoingMessage};
 use kalemail_provider::MailProvider;
 
 #[tauri::command]
+pub async fn search_contacts(
+    state: State<'_, AppState>,
+    query: String,
+    limit: Option<u32>,
+) -> Result<Vec<Address>, AppError> {
+    let contacts = state.store.search_contacts(&query, limit.unwrap_or(10))?;
+    Ok(contacts)
+}
+
+#[tauri::command]
 pub async fn send_message(
     state: State<'_, AppState>,
     account_id: String,

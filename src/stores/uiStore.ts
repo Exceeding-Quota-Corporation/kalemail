@@ -19,6 +19,32 @@ const [state, setState] = createStore<UiState>({
 
 export const uiState = state;
 
+// Flash message (e.g. "Message sent")
+const [flashText, setFlashTextSignal] = createSignal("");
+const [flashType, setFlashType] = createSignal<"success" | "error" | "sending">("success");
+let flashTimer: ReturnType<typeof setTimeout> | null = null;
+
+export const getFlashText = flashText;
+export const getFlashType = flashType;
+
+export function showFlash(text: string, type: "success" | "error" | "sending" = "success", durationMs = 5000) {
+  if (flashTimer) clearTimeout(flashTimer);
+  flashTimer = null;
+  setFlashTextSignal(text);
+  setFlashType(type);
+  if (durationMs > 0) {
+    flashTimer = setTimeout(() => {
+      setFlashTextSignal("");
+      flashTimer = null;
+    }, durationMs);
+  }
+}
+
+export function clearFlash() {
+  if (flashTimer) { clearTimeout(flashTimer); flashTimer = null; }
+  setFlashTextSignal("");
+}
+
 // Sync state uses signals for reliable reactivity
 const [syncText, setSyncTextSignal] = createSignal("");
 const [activeSyncCount, setActiveSyncCount] = createSignal(0);
@@ -37,6 +63,7 @@ export interface SyncEvent {
 
 export function handleSyncEvent(event: SyncEvent) {
   log("ui", `syncEvent: ${event.type} ${event.folder}`, event);
+  clearFlash();
 
   switch (event.type) {
     case "start":

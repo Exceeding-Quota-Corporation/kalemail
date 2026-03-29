@@ -1,5 +1,6 @@
-import { mailState, selectFolder, selectEnvelope, clearEnvelopeSelection, refreshCurrentFolder, archiveSelected, orderedFolders } from "../stores/mailStore";
+import { mailState, selectFolder, selectEnvelope, clearEnvelopeSelection, refreshCurrentFolder, archiveSelected, orderedFolders, deduplicatedEnvelopes } from "../stores/mailStore";
 import { uiState, setActivePane, setView, openPalette, closePalette } from "../stores/uiStore";
+import { composeState, startCompose, startReply, startReplyAll, startForward, sendCompose, cancelCompose } from "../stores/composeStore";
 import { log } from "../lib/debug";
 
 export function initKeyboardHandler() {
@@ -68,6 +69,24 @@ function handleKeydown(e: KeyboardEvent) {
     return;
   }
 
+  // Ctrl/Cmd+Enter to send (works even from within inputs)
+  if (composeState.isComposing && (e.metaKey || e.ctrlKey) && e.key === "Enter") {
+    e.preventDefault();
+    e.stopPropagation();
+    log("keyboard", "Cmd+Enter -> send compose");
+    sendCompose();
+    return;
+  }
+
+  // Escape while composing
+  if (composeState.isComposing && e.key === "Escape") {
+    e.preventDefault();
+    e.stopPropagation();
+    log("keyboard", "Escape -> cancel compose");
+    cancelCompose();
+    return;
+  }
+
   // Escape is always a "back" action regardless of context
   if (e.key === "Escape") {
     e.preventDefault();
@@ -119,6 +138,32 @@ function handleKeydown(e: KeyboardEvent) {
       log("keyboard", "e -> archive");
       archiveSelected();
       break;
+    case "c":
+      log("keyboard", "c -> compose");
+      startCompose();
+      setActivePane("message");
+      break;
+    case "r":
+      if (mailState.currentMessage) {
+        log("keyboard", "r -> reply");
+        startReply(mailState.currentMessage);
+        setActivePane("message");
+      }
+      break;
+    case "R":
+      if (mailState.currentMessage) {
+        log("keyboard", "R -> reply all");
+        startReplyAll(mailState.currentMessage);
+        setActivePane("message");
+      }
+      break;
+    case "f":
+      if (mailState.currentMessage) {
+        log("keyboard", "f -> forward");
+        startForward(mailState.currentMessage);
+        setActivePane("message");
+      }
+      break;
   }
 }
 
@@ -133,12 +178,13 @@ function moveSelection(delta: number) {
       selectFolder(sorted[next].id);
     }
   } else if (uiState.activePane === "list") {
-    const idx = mailState.envelopes.findIndex(
+    const deduped = deduplicatedEnvelopes();
+    const idx = deduped.findIndex(
       (e) => e.id === mailState.selectedEnvelopeId
     );
-    const next = Math.max(0, Math.min(idx + delta, mailState.envelopes.length - 1));
-    if (mailState.envelopes[next]) {
-      selectEnvelope(mailState.envelopes[next].id);
+    const next = Math.max(0, Math.min(idx + delta, deduped.length - 1));
+    if (deduped[next]) {
+      selectEnvelope(deduped[next].id);
     }
   }
 }
@@ -164,11 +210,12 @@ function movePaneLeft() {
 
 function movePaneRight() {
   if (uiState.activePane === "folders") {
+    const deduped = deduplicatedEnvelopes();
     // Only move to list if there are messages to select
-    if (mailState.envelopes.length === 0) return;
+    if (deduped.length === 0) return;
     setActivePane("list");
     if (mailState.selectedEnvelopeId === null) {
-      selectEnvelope(mailState.envelopes[0].id);
+      selectEnvelope(deduped[0].id);
     }
   } else if (uiState.activePane === "list") {
     // Only move to message pane if a message is selected

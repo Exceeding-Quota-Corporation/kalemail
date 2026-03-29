@@ -86,6 +86,7 @@ impl Store {
         folder_id: i64,
         uid: u32,
         message_id: Option<&str>,
+        in_reply_to: Option<&str>,
         subject: Option<&str>,
         from: Option<&Address>,
         to: &[Address],
@@ -99,19 +100,37 @@ impl Store {
         size_bytes: Option<u64>,
     ) -> Result<i64, StoreError> {
         self.with_conn(|conn| {
+            // Compute thread_id: look up parent's thread_id, or fall back
+            let thread_id: Option<String> = match in_reply_to {
+                Some(parent_msg_id) => {
+                    let parent_thread: Option<String> = conn
+                        .query_row(
+                            "SELECT thread_id FROM envelopes WHERE message_id = ?1 LIMIT 1",
+                            rusqlite::params![parent_msg_id],
+                            |row| row.get(0),
+                        )
+                        .ok()
+                        .flatten();
+                    Some(parent_thread.unwrap_or_else(|| parent_msg_id.to_string()))
+                }
+                None => message_id.map(|id| id.to_string()),
+            };
+
             let to_json = serde_json::to_string(to)?;
             let cc_json = serde_json::to_string(cc)?;
             conn.execute(
-                "INSERT INTO envelopes (account_id, folder_id, uid, message_id, subject,
+                "INSERT INTO envelopes (account_id, folder_id, uid, message_id, in_reply_to, thread_id, subject,
                     from_name, from_addr, to_addrs, cc_addrs, date,
                     is_read, is_flagged, is_answered, has_attachments, preview, size_bytes)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)
                  ON CONFLICT(folder_id, uid) DO UPDATE SET
                     subject = excluded.subject,
                     from_name = excluded.from_name,
                     from_addr = excluded.from_addr,
                     to_addrs = excluded.to_addrs,
                     cc_addrs = excluded.cc_addrs,
+                    in_reply_to = excluded.in_reply_to,
+                    thread_id = excluded.thread_id,
                     is_read = excluded.is_read,
                     is_flagged = excluded.is_flagged,
                     is_answered = excluded.is_answered,
@@ -123,6 +142,8 @@ impl Store {
                     folder_id,
                     uid,
                     message_id,
+                    in_reply_to,
+                    thread_id,
                     subject,
                     from.and_then(|a| a.name.as_deref()),
                     from.map(|a| a.addr.as_str()),
@@ -294,7 +315,7 @@ impl Store {
         self.with_conn(|conn| {
             let offset = page * page_size;
             let mut stmt = conn.prepare(
-                "SELECT id, account_id, folder_id, uid, message_id, subject,
+                "SELECT id, account_id, folder_id, uid, message_id, in_reply_to, thread_id, subject,
                         from_name, from_addr, to_addrs, cc_addrs, date,
                         is_read, is_flagged, is_answered, has_attachments,
                         preview, size_bytes
@@ -319,7 +340,7 @@ impl Store {
         self.with_conn(|conn| {
             // First get the envelope
             let mut stmt = conn.prepare(
-                "SELECT id, account_id, folder_id, uid, message_id, subject,
+                "SELECT id, account_id, folder_id, uid, message_id, in_reply_to, thread_id, subject,
                         from_name, from_addr, to_addrs, cc_addrs, date,
                         is_read, is_flagged, is_answered, has_attachments,
                         preview, size_bytes
@@ -387,10 +408,198 @@ impl Store {
         })
     }
 
+    pub fn get_thread(&self, envelope_id: i64) -> Result<Vec<Message>, StoreError> {
+        self.with_conn(|conn| {
+            // Get the thread_id for this envelope
+            let thread_id: Option<String> = conn
+                .query_row(
+                    "SELECT thread_id FROM envelopes WHERE id = ?1",
+                    rusqlite::params![envelope_id],
+                    |row| row.get(0),
+                )
+                .ok()
+                .flatten();
+
+            let thread_id = match thread_id {
+                Some(tid) => tid,
+                None => {
+                    // No thread_id — return single message
+                    return get_message_inner(conn, envelope_id)
+                        .map(|msg| msg.into_iter().collect());
+                }
+            };
+
+            // Get the account_id for scoping
+            let account_id: String = conn
+                .query_row(
+                    "SELECT account_id FROM envelopes WHERE id = ?1",
+                    rusqlite::params![envelope_id],
+                    |row| row.get(0),
+                )?;
+
+            // Fetch all envelopes in this thread (cross-folder, same account)
+            let mut stmt = conn.prepare(
+                "SELECT id, account_id, folder_id, uid, message_id, in_reply_to, thread_id, subject,
+                        from_name, from_addr, to_addrs, cc_addrs, date,
+                        is_read, is_flagged, is_answered, has_attachments,
+                        preview, size_bytes
+                 FROM envelopes
+                 WHERE thread_id = ?1 AND account_id = ?2
+                 ORDER BY date ASC",
+            )?;
+
+            let envelopes: Vec<Envelope> = stmt
+                .query_map(rusqlite::params![thread_id, account_id], envelope_from_row)?
+                .collect::<Result<Vec<_>, _>>()?;
+
+            // Build Message for each envelope with cached body + attachments
+            let mut messages = Vec::new();
+            for envelope in envelopes {
+                let eid = envelope.id;
+
+                let mut body_stmt = conn.prepare(
+                    "SELECT text_body, html_body FROM bodies WHERE envelope_id = ?1",
+                )?;
+                let body = body_stmt
+                    .query_row(rusqlite::params![eid], |row| {
+                        Ok((
+                            row.get::<_, Option<String>>("text_body")?,
+                            row.get::<_, Option<String>>("html_body")?,
+                        ))
+                    })
+                    .ok();
+                let (text_body, html_body) = body.unwrap_or((None, None));
+
+                let mut att_stmt = conn.prepare(
+                    "SELECT id, filename, content_type, size_bytes, content_id
+                     FROM attachments WHERE envelope_id = ?1",
+                )?;
+                let attachments = att_stmt
+                    .query_map(rusqlite::params![eid], |row| {
+                        Ok(Attachment {
+                            id: row.get("id")?,
+                            filename: row.get("filename")?,
+                            content_type: row.get("content_type")?,
+                            size_bytes: row.get("size_bytes")?,
+                            content_id: row.get("content_id")?,
+                        })
+                    })?
+                    .collect::<Result<Vec<_>, _>>()?;
+
+                messages.push(Message {
+                    envelope,
+                    text_body,
+                    html_body,
+                    attachments,
+                });
+            }
+
+            Ok(messages)
+        })
+    }
+
+}
+
+fn get_message_inner(conn: &rusqlite::Connection, envelope_id: i64) -> Result<Option<Message>, StoreError> {
+        let mut stmt = conn.prepare(
+            "SELECT id, account_id, folder_id, uid, message_id, in_reply_to, thread_id, subject,
+                    from_name, from_addr, to_addrs, cc_addrs, date,
+                    is_read, is_flagged, is_answered, has_attachments,
+                    preview, size_bytes
+             FROM envelopes WHERE id = ?1",
+        )?;
+
+        let envelope = stmt
+            .query_row(rusqlite::params![envelope_id], envelope_from_row)
+            .ok();
+
+        let Some(envelope) = envelope else {
+            return Ok(None);
+        };
+
+        let mut body_stmt = conn.prepare(
+            "SELECT text_body, html_body FROM bodies WHERE envelope_id = ?1",
+        )?;
+        let body = body_stmt
+            .query_row(rusqlite::params![envelope_id], |row| {
+                Ok((
+                    row.get::<_, Option<String>>("text_body")?,
+                    row.get::<_, Option<String>>("html_body")?,
+                ))
+            })
+            .ok();
+        let (text_body, html_body) = body.unwrap_or((None, None));
+
+        let mut att_stmt = conn.prepare(
+            "SELECT id, filename, content_type, size_bytes, content_id
+             FROM attachments WHERE envelope_id = ?1",
+        )?;
+        let attachments = att_stmt
+            .query_map(rusqlite::params![envelope_id], |row| {
+                Ok(Attachment {
+                    id: row.get("id")?,
+                    filename: row.get("filename")?,
+                    content_type: row.get("content_type")?,
+                    size_bytes: row.get("size_bytes")?,
+                    content_id: row.get("content_id")?,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+
+        Ok(Some(Message {
+            envelope,
+            text_body,
+            html_body,
+            attachments,
+        }))
+    }
+
+impl Store {
+    pub fn search_contacts(&self, query: &str, limit: u32) -> Result<Vec<Address>, StoreError> {
+        self.with_conn(|conn| {
+            let pattern = format!("%{}%", query);
+            let mut stmt = conn.prepare(
+                "SELECT name, addr FROM (
+                    SELECT from_name as name, from_addr as addr, COUNT(*) as freq
+                    FROM envelopes WHERE from_addr IS NOT NULL AND from_addr LIKE ?1
+                    GROUP BY from_addr
+                    UNION ALL
+                    SELECT json_extract(value, '$.name') as name,
+                           json_extract(value, '$.addr') as addr,
+                           COUNT(*) as freq
+                    FROM envelopes, json_each(envelopes.to_addrs)
+                    WHERE json_extract(value, '$.addr') LIKE ?1
+                    GROUP BY json_extract(value, '$.addr')
+                    UNION ALL
+                    SELECT json_extract(value, '$.name') as name,
+                           json_extract(value, '$.addr') as addr,
+                           COUNT(*) as freq
+                    FROM envelopes, json_each(envelopes.cc_addrs)
+                    WHERE json_extract(value, '$.addr') LIKE ?1
+                    GROUP BY json_extract(value, '$.addr')
+                )
+                GROUP BY addr
+                ORDER BY SUM(freq) DESC
+                LIMIT ?2",
+            )?;
+
+            let contacts = stmt
+                .query_map(rusqlite::params![pattern, limit], |row| {
+                    Ok(Address {
+                        name: row.get("name")?,
+                        addr: row.get("addr")?,
+                    })
+                })?
+                .collect::<Result<Vec<_>, _>>()?;
+
+            Ok(contacts)
+        })
+    }
+
     pub fn search_envelopes(&self, query: &str) -> Result<Vec<Envelope>, StoreError> {
         self.with_conn(|conn| {
             let mut stmt = conn.prepare(
-                "SELECT e.id, e.account_id, e.folder_id, e.uid, e.message_id, e.subject,
+                "SELECT e.id, e.account_id, e.folder_id, e.uid, e.message_id, e.in_reply_to, e.thread_id, e.subject,
                         e.from_name, e.from_addr, e.to_addrs, e.cc_addrs, e.date,
                         e.is_read, e.is_flagged, e.is_answered, e.has_attachments,
                         e.preview, e.size_bytes

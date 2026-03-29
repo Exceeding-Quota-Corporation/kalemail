@@ -64,6 +64,45 @@ pub async fn get_message(
 }
 
 #[tauri::command]
+pub async fn get_thread(
+    state: State<'_, AppState>,
+    envelope_id: i64,
+) -> Result<Vec<Message>, AppError> {
+    let mut thread = state.store.get_thread(envelope_id)?;
+
+    // For the selected message, try to fetch body from IMAP if not cached
+    if let Some(msg) = thread.iter_mut().find(|m| m.envelope.id == envelope_id) {
+        if msg.text_body.is_none() && msg.html_body.is_none() {
+            let envelope = &msg.envelope;
+            let providers = state.providers.lock().await;
+            if let Some(provider) = providers.get(&envelope.account_id) {
+                let folders = state.store.list_folders()?;
+                if let Some(folder) = folders.iter().find(|f| f.id == envelope.folder_id) {
+                    match provider.get_message(&folder.path, envelope.uid).await {
+                        Ok(fetched) => {
+                            state.store.insert_body(
+                                envelope_id,
+                                fetched.text_body.as_deref(),
+                                fetched.html_body.as_deref(),
+                                None,
+                            )?;
+                            msg.text_body = fetched.text_body;
+                            msg.html_body = fetched.html_body;
+                            msg.attachments = fetched.attachments;
+                        }
+                        Err(e) => {
+                            tracing::warn!("Failed to fetch body for thread message: {}", e);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Ok(thread)
+}
+
+#[tauri::command]
 pub async fn mark_read(
     state: State<'_, AppState>,
     envelope_id: i64,

@@ -55,10 +55,28 @@ impl Store {
     }
 
     fn run_migrations(&self) -> Result<(), StoreError> {
-        let migration_sql = include_str!("migrations/001_initial.sql");
         let conn = self.conn.lock().unwrap();
-        conn.execute_batch(migration_sql)
+
+        // 001: Initial schema
+        let migration_001 = include_str!("migrations/001_initial.sql");
+        conn.execute_batch(migration_001)
             .map_err(|e| StoreError::Migration(e.to_string()))?;
+
+        // 002: Threading columns (ALTER TABLE may fail if columns already exist)
+        let threading_sql = include_str!("migrations/002_threading.sql");
+        for line in threading_sql.lines() {
+            let line = line.trim();
+            if line.is_empty() { continue; }
+            if let Err(e) = conn.execute_batch(line) {
+                let msg = e.to_string();
+                if msg.contains("duplicate column name") {
+                    // Column already exists, safe to skip
+                } else {
+                    return Err(StoreError::Migration(msg));
+                }
+            }
+        }
+
         info!("Migrations applied successfully");
         Ok(())
     }

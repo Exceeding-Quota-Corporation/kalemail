@@ -239,6 +239,83 @@ body {
   color: var(--text-primary);
 }
 
+/* Thread view */
+.thread-view {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+}
+
+.thread-subject {
+  padding: 16px;
+  font-size: 16px;
+  font-weight: 600;
+  border-bottom: 1px solid var(--border);
+  position: sticky;
+  top: 0;
+  background: var(--bg-primary);
+  z-index: 1;
+}
+
+.thread-message {
+  padding: 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.thread-message.selected {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.thread-message-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.thread-message-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--bg-primary);
+  flex-shrink: 0;
+}
+
+.thread-message-meta {
+  flex: 1;
+  min-width: 0;
+}
+
+.thread-message-from {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.thread-message-date {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.thread-message-body {
+  padding-left: 42px;
+}
+
+.thread-message-load {
+  font-size: 13px;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.thread-message-load:hover {
+  color: var(--text-secondary);
+}
+
 /* Command Palette */
 .palette-backdrop {
   position: fixed;
@@ -474,7 +551,7 @@ body {
   font-family: inherit;
   border-radius: 4px;
   cursor: pointer;
-  border: 1px solid var(--border);
+  border: 1px solid transparent;
 }
 
 .btn:disabled {
@@ -484,23 +561,23 @@ body {
 
 .btn-secondary {
   background: transparent;
-  color: var(--text-secondary);
+  color: var(--text-primary);
+  border-color: var(--text-primary);
 }
 
 .btn-secondary:hover:not(:disabled) {
-  background: var(--bg-hover);
-  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.1);
 }
 
 .btn-primary {
-  background: var(--accent);
+  background: var(--text-primary);
   color: #000;
-  border-color: var(--accent);
+  border-color: var(--text-primary);
   font-weight: 500;
 }
 
 .btn-primary:hover:not(:disabled) {
-  filter: brightness(1.1);
+  background: rgba(255, 255, 255, 0.85);
 }
 
 .status-sync {
@@ -518,9 +595,240 @@ body {
   animation: blink 1s ease-in-out infinite;
 }
 
+.status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.status-dot.success {
+  background: #4caf50;
+}
+
+.status-dot.error {
+  background: #e55;
+}
+
+.status-dot.sending {
+  background: var(--accent);
+  animation: blink 1s ease-in-out infinite;
+}
+
 @keyframes blink {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.2; }
+}
+
+/* Compose Form */
+.compose-form {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.compose-fields {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.address-row-wrap {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.address-row-wrap .address-row {
+  flex: 1;
+}
+
+.address-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.address-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-muted);
+  min-width: 48px;
+  padding-top: 6px;
+  flex-shrink: 0;
+}
+
+.address-field {
+  flex: 1;
+  position: relative;
+}
+
+.address-chips-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  min-height: 30px;
+  padding: 2px 0;
+}
+
+.address-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  background: var(--bg-hover);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  max-width: 200px;
+}
+
+.address-chip-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.address-chip-remove {
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  font-size: 11px;
+  cursor: pointer;
+  padding: 0 2px;
+  line-height: 1;
+  font-family: inherit;
+}
+
+.address-chip-remove:hover {
+  color: var(--text-primary);
+}
+
+.address-input {
+  flex: 1;
+  min-width: 120px;
+  background: transparent;
+  border: none;
+  outline: none;
+  font-size: 13px;
+  font-family: inherit;
+  color: var(--text-primary);
+  padding: 4px 0;
+}
+
+.address-input::placeholder {
+  color: var(--text-muted);
+}
+
+.autocomplete-dropdown {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  background: var(--bg-primary);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+  z-index: 50;
+  max-height: 200px;
+  overflow-y: auto;
+  margin-top: 2px;
+}
+
+.autocomplete-item {
+  padding: 6px 10px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.autocomplete-item.selected {
+  background: var(--selected-bg);
+  color: var(--text-primary);
+}
+
+.compose-toggle {
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  font-size: 12px;
+  cursor: pointer;
+  padding: 6px 4px;
+  font-family: inherit;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.compose-toggle:hover {
+  color: var(--text-secondary);
+}
+
+.compose-subject-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.compose-subject-row .address-label {
+  padding-top: 0;
+}
+
+.compose-subject-input {
+  flex: 1;
+  background: transparent;
+  border: none;
+  outline: none;
+  font-size: 13px;
+  font-family: inherit;
+  color: var(--text-primary);
+  padding: 4px 0;
+}
+
+.compose-subject-input::placeholder {
+  color: var(--text-muted);
+}
+
+.compose-body {
+  flex: 1;
+  display: flex;
+  overflow: hidden;
+}
+
+.compose-textarea {
+  flex: 1;
+  width: 100%;
+  background: transparent;
+  border: none;
+  outline: none;
+  resize: none;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--text-primary);
+  padding: 16px;
+}
+
+.compose-textarea::placeholder {
+  color: var(--text-muted);
+}
+
+.compose-error {
+  padding: 0 16px 8px;
+}
+
+.compose-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
 }
 
 .status-bar {

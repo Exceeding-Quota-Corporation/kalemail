@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { Folder, Envelope, Message, Address } from "../types";
+import type { Account, Folder, Envelope, Message, Address } from "../types";
 import { log } from "./debug";
 
 async function traced<T>(name: string, args: unknown, fn: () => Promise<T>): Promise<T> {
@@ -28,6 +28,11 @@ export const commands = {
       invoke<Message | null>("get_message", { envelopeId })
     ),
 
+  getThread: (envelopeId: number) =>
+    traced("get_thread", { envelopeId }, () =>
+      invoke<Message[]>("get_thread", { envelopeId })
+    ),
+
   markRead: (envelopeId: number, isRead: boolean) =>
     traced("mark_read", { envelopeId, isRead }, () =>
       invoke<void>("mark_read", { envelopeId, isRead })
@@ -36,6 +41,16 @@ export const commands = {
   archiveMessage: (envelopeId: number) =>
     traced("archive_message", { envelopeId }, () =>
       invoke<void>("archive_message", { envelopeId })
+    ),
+
+  searchContacts: (query: string, limit?: number) =>
+    traced("search_contacts", { query, limit }, () =>
+      invoke<Address[]>("search_contacts", { query, limit })
+    ),
+
+  listAccounts: () =>
+    traced("list_accounts", {}, () =>
+      invoke<Account[]>("list_accounts")
     ),
 
   sendMessage: (params: {

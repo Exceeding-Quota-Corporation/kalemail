@@ -7,6 +7,14 @@ use kalemail_provider::{ImapConfig, ImapSmtpProvider, SmtpConfig};
 use std::sync::Arc;
 
 #[tauri::command]
+pub async fn list_accounts(
+    state: State<'_, AppState>,
+) -> Result<Vec<Account>, AppError> {
+    let accounts = state.store.list_accounts()?;
+    Ok(accounts)
+}
+
+#[tauri::command]
 pub async fn add_account(
     state: State<'_, AppState>,
     app_handle: tauri::AppHandle,

@@ -1,3 +1,15 @@
+export interface Account {
+  id: string;
+  display_name: string;
+  email: string;
+  provider: string;
+  imap_host: string | null;
+  imap_port: number | null;
+  smtp_host: string | null;
+  smtp_port: number | null;
+  username: string | null;
+}
+
 export interface Address {
   name: string | null;
   addr: string;
@@ -19,6 +31,8 @@ export interface Envelope {
   folder_id: number;
   uid: number;
   message_id: string | null;
+  in_reply_to: string | null;
+  thread_id: string | null;
   subject: string | null;
   from: Address | null;
   to: Address[];

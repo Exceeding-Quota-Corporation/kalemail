@@ -1,6 +1,7 @@
 import { createSignal, createMemo, For, Show } from "solid-js";
-import { uiState, closePalette, setView } from "../stores/uiStore";
-import { markUnread } from "../stores/mailStore";
+import { uiState, closePalette, setView, setActivePane } from "../stores/uiStore";
+import { mailState, markUnread } from "../stores/mailStore";
+import { startCompose, startReply, startReplyAll, startForward } from "../stores/composeStore";
 
 interface PaletteCommand {
   id: string;
@@ -10,6 +11,52 @@ interface PaletteCommand {
 }
 
 const commands: PaletteCommand[] = [
+  {
+    id: "compose",
+    label: "Compose New Message",
+    shortcut: "c",
+    action: () => {
+      startCompose();
+      setActivePane("message");
+      closePalette();
+    },
+  },
+  {
+    id: "reply",
+    label: "Reply",
+    shortcut: "r",
+    action: () => {
+      if (mailState.currentMessage) {
+        startReply(mailState.currentMessage);
+        setActivePane("message");
+      }
+      closePalette();
+    },
+  },
+  {
+    id: "reply-all",
+    label: "Reply All",
+    shortcut: "R",
+    action: () => {
+      if (mailState.currentMessage) {
+        startReplyAll(mailState.currentMessage);
+        setActivePane("message");
+      }
+      closePalette();
+    },
+  },
+  {
+    id: "forward",
+    label: "Forward",
+    shortcut: "f",
+    action: () => {
+      if (mailState.currentMessage) {
+        startForward(mailState.currentMessage);
+        setActivePane("message");
+      }
+      closePalette();
+    },
+  },
   {
     id: "mark-unread",
     label: "Mark as Unread",

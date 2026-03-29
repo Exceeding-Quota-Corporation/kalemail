@@ -46,6 +46,8 @@ pub fn envelope_from_row(row: &Row) -> rusqlite::Result<Envelope> {
         folder_id: row.get("folder_id")?,
         uid: row.get("uid")?,
         message_id: row.get("message_id")?,
+        in_reply_to: row.get("in_reply_to")?,
+        thread_id: row.get("thread_id")?,
         subject: row.get("subject")?,
         from,
         to,

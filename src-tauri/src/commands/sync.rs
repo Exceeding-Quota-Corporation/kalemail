@@ -81,6 +81,7 @@ pub async fn sync_folder(
             folder_id,
             env.uid,
             env.message_id.as_deref(),
+            env.in_reply_to.as_deref(),
             env.subject.as_deref(),
             env.from.as_ref(),
             &env.to,

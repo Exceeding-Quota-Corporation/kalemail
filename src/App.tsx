@@ -1,9 +1,12 @@
 import { onMount, onCleanup, For, Show, Switch, Match } from "solid-js";
-import { mailState, loadFolders, selectFolder, selectEnvelope, refreshCurrentFolder, orderedFolders, isPrimary, isDanger } from "./stores/mailStore";
-import { uiState, isSyncing, getSyncText, setActivePane, handleSyncEvent } from "./stores/uiStore";
+import { mailState, loadFolders, selectFolder, selectEnvelope, refreshCurrentFolder, orderedFolders, isPrimary, isDanger, deduplicatedEnvelopes } from "./stores/mailStore";
+import { uiState, isSyncing, getSyncText, getFlashText, getFlashType, setActivePane, handleSyncEvent } from "./stores/uiStore";
+import { composeState } from "./stores/composeStore";
 import { onNewMail, onSyncEvent } from "./lib/events";
 import { initKeyboardHandler } from "./keyboard/handler";
 import CommandPalette from "./components/CommandPalette";
+import ComposeForm from "./components/ComposeForm";
+import ThreadView from "./components/ThreadView";
 import SettingsView from "./components/SettingsView";
 
 function App() {
@@ -38,17 +41,28 @@ function App() {
 
       <div class="status-bar">
         <span>Cmd+K commands</span>
-        <Show when={uiState.currentView === "mail"}>
+        <Show when={uiState.currentView === "mail" && !composeState.isComposing}>
           <span>j/k navigate</span>
           <span>h/l panes</span>
           <span>Enter open</span>
+          <span>c compose</span>
           <span>Esc back</span>
         </Show>
+        <Show when={composeState.isComposing}>
+          <span>Cmd+Enter send</span>
+          <span>Esc discard</span>
+        </Show>
         <span class="status-sync">
-          <Show when={isSyncing()}>
+          <Show when={getFlashText()}>
+            <span class={`status-dot ${getFlashType()}`} />
+            <span>{getFlashText()}</span>
+          </Show>
+          <Show when={!getFlashText() && isSyncing()}>
             <span class="sync-dot" />
           </Show>
-          {getSyncText()}
+          <Show when={!getFlashText()}>
+            {getSyncText()}
+          </Show>
         </span>
       </div>
 
@@ -140,7 +154,7 @@ function MailView() {
           {mailState.folders.find((f) => f.id === mailState.selectedFolderId)?.name ?? "Messages"}
         </div>
         <div class="message-list">
-          <For each={mailState.envelopes}>
+          <For each={deduplicatedEnvelopes()}>
             {(env) => (
               <div
                 class={`message-item ${env.id === mailState.selectedEnvelopeId ? "selected" : ""} ${!env.is_read ? "unread" : ""}`}
@@ -172,32 +186,27 @@ function MailView() {
       </div>
 
       <div class={`pane message-view-pane ${uiState.activePane === "message" ? "focused" : ""}`}>
-        <div class="pane-header">Message</div>
-        <Show when={mailState.currentMessage} fallback={
-          <div class="empty-state">Select a message to read</div>
+        <div class="pane-header">
+          {composeState.isComposing
+            ? composeState.mode === "new"
+              ? "New Message"
+              : composeState.mode === "forward"
+              ? "Forward"
+              : "Reply"
+            : "Message"}
+        </div>
+        <Show when={composeState.isComposing} fallback={
+          <Show when={mailState.threadMessages.length > 0} fallback={
+            <Show when={mailState.isLoadingMessage} fallback={
+              <div class="empty-state">Select a message to read</div>
+            }>
+              <div class="empty-state">Loading...</div>
+            </Show>
+          }>
+            <ThreadView />
+          </Show>
         }>
-          {(msg) => (
-            <div class="message-view">
-              <div class="message-view-header">
-                <div class="message-view-subject">{msg().envelope.subject ?? "(no subject)"}</div>
-                <div class="message-view-from">
-                  From: {msg().envelope.from?.name ?? ""} &lt;{msg().envelope.from?.addr ?? ""}&gt;
-                </div>
-                <div class="message-view-date">
-                  {new Date(msg().envelope.date).toLocaleString()}
-                </div>
-              </div>
-              <div class="message-view-body">
-                <Show when={msg().text_body} fallback={
-                  <Show when={mailState.isLoadingMessage}>
-                    <div class="empty-state">Loading...</div>
-                  </Show>
-                }>
-                  <pre class="message-text">{msg().text_body}</pre>
-                </Show>
-              </div>
-            </div>
-          )}
+          <ComposeForm />
         </Show>
       </div>
     </div>

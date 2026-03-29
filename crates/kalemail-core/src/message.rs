@@ -22,6 +22,8 @@ pub struct Envelope {
     pub folder_id: i64,
     pub uid: u32,
     pub message_id: Option<String>,
+    pub in_reply_to: Option<String>,
+    pub thread_id: Option<String>,
     pub subject: Option<String>,
     pub from: Option<Address>,
     pub to: Vec<Address>,
