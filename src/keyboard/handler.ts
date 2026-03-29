@@ -1,4 +1,4 @@
-import { mailState, selectFolder, selectEnvelope } from "../stores/mailStore";
+import { mailState, selectFolder, selectEnvelope, refreshCurrentFolder } from "../stores/mailStore";
 import { uiState, setActivePane, setView, openPalette, closePalette } from "../stores/uiStore";
 import { log } from "../lib/debug";
 
@@ -19,6 +19,19 @@ function handleKeydown(e: KeyboardEvent) {
     paletteOpen: uiState.paletteOpen,
     currentView: uiState.currentView,
   });
+
+  // Cmd+R / Ctrl+R refresh (prevent browser reload)
+  const isCmdR =
+    (e.metaKey || e.ctrlKey) &&
+    !e.shiftKey &&
+    (e.key === "r" || e.key === "R" || e.code === "KeyR");
+  if (isCmdR) {
+    e.preventDefault();
+    e.stopPropagation();
+    log("keyboard", "Cmd+R -> refresh");
+    refreshCurrentFolder();
+    return;
+  }
 
   // Cmd+K / Ctrl+K always toggles palette
   const isCmdK =

@@ -103,6 +103,16 @@ impl AppState {
         let _shutdown_rx = self.shutdown_tx.subscribe();
         let (sync_tx, mut sync_rx) = mpsc::channel::<IdleEvent>(32);
 
+        // Trigger an immediate initial sync
+        let initial_tx = sync_tx.clone();
+        tokio::spawn(async move {
+            let _ = initial_tx
+                .send(IdleEvent::NewMail {
+                    folder: "INBOX".to_string(),
+                })
+                .await;
+        });
+
         // Spawn IDLE listener on INBOX
         let idle_config = imap_config.clone();
         let idle_tx = sync_tx.clone();
