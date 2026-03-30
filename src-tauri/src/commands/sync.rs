@@ -96,12 +96,18 @@ pub async fn sync_folder(
         )?;
     }
 
-    // Remove local envelopes whose UID is no longer in the fetched set
-    let fetched_uids: std::collections::HashSet<u32> = envelopes.iter().map(|e| e.uid).collect();
-    let existing = state.store.list_envelopes(folder_id, 0, 100000)?;
-    for env in &existing {
-        if !fetched_uids.contains(&env.uid) {
-            state.store.delete_envelope(env.id)?;
+    // Remove local envelopes that are within the fetched UID range but
+    // no longer on the server (i.e. deleted server-side). We must NOT
+    // delete envelopes below the sync window — those are simply older
+    // messages we didn't fetch this time.
+    if !envelopes.is_empty() {
+        let fetched_uids: std::collections::HashSet<u32> = envelopes.iter().map(|e| e.uid).collect();
+        let min_fetched_uid = envelopes.iter().map(|e| e.uid).min().unwrap();
+        let existing = state.store.list_envelopes(folder_id, 0, 100000)?;
+        for env in &existing {
+            if env.uid >= min_fetched_uid && !fetched_uids.contains(&env.uid) {
+                state.store.delete_envelope(env.id)?;
+            }
         }
     }
 

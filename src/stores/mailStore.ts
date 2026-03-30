@@ -56,6 +56,22 @@ const [state, setState] = createStore<MailState>({
 
 export const mailState = state;
 
+const KEY_FOLDER_USES = new Set(["sent", "drafts"]);
+
+// Sync key folders (Sent, Drafts) in the background for thread completeness
+function syncKeyFolders() {
+  const keyFolders = state.folders.filter(
+    (f) => f.special_use && KEY_FOLDER_USES.has(f.special_use)
+  );
+  for (const folder of keyFolders) {
+    const now = Date.now();
+    if (lastSynced[folder.id] && (now - lastSynced[folder.id]) < SYNC_COOLDOWN_MS) continue;
+    commands.syncFolder(folder.id).then(() => {
+      lastSynced[folder.id] = Date.now();
+    });
+  }
+}
+
 export async function loadFolders() {
   const folders = await commands.listFolders();
   setState("folders", folders);
@@ -64,6 +80,8 @@ export async function loadFolders() {
     const inbox = folders.find((f) => f.special_use === "inbox") ?? folders[0];
     await selectFolder(inbox.id);
   }
+
+  syncKeyFolders();
 }
 
 // Track when each folder was last synced (in-memory, resets on page reload)
@@ -270,4 +288,5 @@ export async function refreshCurrentFolder() {
     }
   }
   await loadFolders();
+  syncKeyFolders();
 }
