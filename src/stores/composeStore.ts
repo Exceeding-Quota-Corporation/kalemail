@@ -1,7 +1,7 @@
 import { createStore } from "solid-js/store";
 import type { Address, Message } from "../types";
 import { commands } from "../lib/commands";
-import { mailState } from "./mailStore";
+import { mailState, appendOptimisticMessage } from "./mailStore";
 import { showFlash } from "./uiStore";
 
 export type ComposeMode = "new" | "reply" | "reply-all" | "forward";
@@ -164,29 +164,63 @@ export function updateField(field: "subject" | "body", value: string) {
 
 export async function sendCompose() {
   if (state.isSending) return;
-  setState("isSending", true);
+
+  const fullBody = state.quotedBody
+    ? state.body + "\n" + state.quotedBody
+    : state.body;
+
+  const isReply = state.mode === "reply" || state.mode === "reply-all";
+
+  // Build optimistic message for immediate display in thread
+  if (isReply) {
+    const optimistic: Message = {
+      envelope: {
+        id: -Date.now(), // temporary negative ID
+        account_id: state.accountId,
+        folder_id: mailState.selectedFolderId ?? 0,
+        uid: 0,
+        message_id: null,
+        in_reply_to: state.inReplyTo,
+        thread_id: null,
+        subject: state.subject,
+        from: { name: "Me", addr: "" },
+        to: [...state.to],
+        cc: [...state.cc],
+        date: new Date().toISOString(),
+        is_read: true,
+        is_flagged: false,
+        is_answered: false,
+        has_attachments: false,
+        preview: state.body.slice(0, 100),
+        size_bytes: null,
+      },
+      text_body: fullBody,
+      html_body: null,
+      attachments: [],
+    };
+    appendOptimisticMessage(optimistic);
+  }
+
+  // Close compose immediately
+  clearDraft(state.inReplyTo);
+  const sendPayload = {
+    accountId: state.accountId,
+    to: [...state.to],
+    cc: [...state.cc],
+    bcc: [...state.bcc],
+    subject: state.subject,
+    body: fullBody,
+    inReplyTo: state.inReplyTo ?? undefined,
+    references: [...state.references],
+  };
+  reset();
   showFlash("Sending...", "sending", 0);
 
+  // Send in background
   try {
-    const fullBody = state.quotedBody
-      ? state.body + "\n" + state.quotedBody
-      : state.body;
-
-    await commands.sendMessage({
-      accountId: state.accountId,
-      to: state.to,
-      cc: state.cc,
-      bcc: state.bcc,
-      subject: state.subject,
-      body: fullBody,
-      inReplyTo: state.inReplyTo ?? undefined,
-      references: state.references,
-    });
-    clearDraft(state.inReplyTo);
-    reset();
+    await commands.sendMessage(sendPayload);
     showFlash("Message sent", "success");
   } catch (e) {
-    setState("isSending", false);
     showFlash(String(e), "error", 10000);
   }
 }

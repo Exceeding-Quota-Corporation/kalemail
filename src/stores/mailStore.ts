@@ -238,6 +238,16 @@ export function toggleThreadExpand() {
   setState("expandedThreadIds", next);
 }
 
+export function appendOptimisticMessage(message: Message) {
+  setState("threadMessages", (prev) => [...prev, message]);
+  // Expand and focus the new message
+  const newIdx = state.threadMessages.length - 1;
+  const expanded = new Set(state.expandedThreadIds);
+  expanded.add(message.envelope.id);
+  setState("expandedThreadIds", expanded);
+  setState("focusedThreadIndex", newIdx);
+}
+
 export async function loadMessageBody(envelopeId: number) {
   const message = await commands.getMessage(envelopeId);
   if (message) {
