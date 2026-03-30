@@ -43,6 +43,11 @@ export const commands = {
       invoke<void>("archive_message", { envelopeId })
     ),
 
+  getAttachmentData: (envelopeId: number, contentId: string) =>
+    traced("get_attachment_data", { envelopeId, contentId }, () =>
+      invoke<string | null>("get_attachment_data", { envelopeId, contentId })
+    ),
+
   searchContacts: (query: string, limit?: number) =>
     traced("search_contacts", { query, limit }, () =>
       invoke<Address[]>("search_contacts", { query, limit })

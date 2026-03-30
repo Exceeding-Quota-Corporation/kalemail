@@ -37,19 +37,19 @@ pub async fn get_message(
             if let Some(folder) = folders.iter().find(|f| f.id == envelope.folder_id) {
                 match provider.get_message(&folder.path, envelope.uid).await {
                     Ok(fetched) => {
-                        // Cache the body
+                        // Cache the body and raw MIME
                         state.store.insert_body(
                             envelope_id,
-                            fetched.text_body.as_deref(),
-                            fetched.html_body.as_deref(),
-                            None,
+                            fetched.message.text_body.as_deref(),
+                            fetched.message.html_body.as_deref(),
+                            Some(&fetched.raw_mime),
                         )?;
 
                         return Ok(Some(Message {
                             envelope: envelope.clone(),
-                            text_body: fetched.text_body,
-                            html_body: fetched.html_body,
-                            attachments: fetched.attachments,
+                            text_body: fetched.message.text_body,
+                            html_body: fetched.message.html_body,
+                            attachments: fetched.message.attachments,
                         }));
                     }
                     Err(e) => {
@@ -82,13 +82,13 @@ pub async fn get_thread(
                         Ok(fetched) => {
                             state.store.insert_body(
                                 envelope_id,
-                                fetched.text_body.as_deref(),
-                                fetched.html_body.as_deref(),
-                                None,
+                                fetched.message.text_body.as_deref(),
+                                fetched.message.html_body.as_deref(),
+                                Some(&fetched.raw_mime),
                             )?;
-                            msg.text_body = fetched.text_body;
-                            msg.html_body = fetched.html_body;
-                            msg.attachments = fetched.attachments;
+                            msg.text_body = fetched.message.text_body;
+                            msg.html_body = fetched.message.html_body;
+                            msg.attachments = fetched.message.attachments;
                         }
                         Err(e) => {
                             tracing::warn!("Failed to fetch body for thread message: {}", e);
@@ -206,4 +206,48 @@ pub async fn archive_message(
     }
 
     Ok(())
+}
+
+#[tauri::command]
+pub async fn get_attachment_data(
+    state: State<'_, AppState>,
+    envelope_id: i64,
+    content_id: String,
+) -> Result<Option<String>, AppError> {
+    // Try to get cached raw MIME
+    let raw_mime = state.store.get_raw_mime(envelope_id)?;
+
+    if let Some(raw) = raw_mime {
+        Ok(kalemail_provider::mime::extract_cid_data(&raw, &content_id))
+    } else {
+        // Raw MIME not cached — fetch from provider and cache it
+        let msg = state.store.get_message(envelope_id)?;
+        if let Some(msg) = msg {
+            let envelope = &msg.envelope;
+            let providers = state.providers.lock().await;
+            if let Some(provider) = providers.get(&envelope.account_id) {
+                let folders = state.store.list_folders()?;
+                if let Some(folder) = folders.iter().find(|f| f.id == envelope.folder_id) {
+                    match provider.get_message(&folder.path, envelope.uid).await {
+                        Ok(fetched) => {
+                            state.store.insert_body(
+                                envelope_id,
+                                fetched.message.text_body.as_deref(),
+                                fetched.message.html_body.as_deref(),
+                                Some(&fetched.raw_mime),
+                            )?;
+                            return Ok(kalemail_provider::mime::extract_cid_data(
+                                &fetched.raw_mime,
+                                &content_id,
+                            ));
+                        }
+                        Err(e) => {
+                            tracing::warn!("Failed to fetch raw MIME: {}", e);
+                        }
+                    }
+                }
+            }
+        }
+        Ok(None)
+    }
 }

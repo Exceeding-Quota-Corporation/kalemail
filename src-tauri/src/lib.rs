@@ -29,6 +29,7 @@ pub fn run() {
             commands::messages::get_thread,
             commands::messages::mark_read,
             commands::messages::archive_message,
+            commands::messages::get_attachment_data,
             commands::compose::send_message,
             commands::compose::search_contacts,
             commands::search::search_messages,

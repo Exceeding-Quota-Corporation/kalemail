@@ -11,7 +11,7 @@ use tracing::debug;
 use connection::{connect, ImapConfig};
 use smtp::{SmtpConfig, SmtpSender};
 
-use kalemail_core::{Envelope, Flag, Folder, Message, OutgoingMessage};
+use kalemail_core::{Envelope, FetchedMessage, Flag, Folder, OutgoingMessage};
 
 use crate::traits::{IdleEvent, MailProvider};
 use crate::ProviderError;
@@ -74,11 +74,11 @@ impl MailProvider for ImapSmtpProvider {
         Ok(page_envelopes)
     }
 
-    async fn get_message(&self, folder: &str, uid: u32) -> Result<Message, ProviderError> {
+    async fn get_message(&self, folder: &str, uid: u32) -> Result<FetchedMessage, ProviderError> {
         let mut session = connect(&self.imap_config).await?;
-        let message = imap::fetch_body(&mut session, folder, uid).await?;
+        let fetched = imap::fetch_body(&mut session, folder, uid).await?;
         let _ = session.logout().await;
-        Ok(message)
+        Ok(fetched)
     }
 
     async fn send_message(&self, message: &OutgoingMessage) -> Result<(), ProviderError> {

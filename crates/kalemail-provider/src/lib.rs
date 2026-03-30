@@ -1,4 +1,5 @@
 pub mod decode;
+pub mod mime;
 pub mod traits;
 pub mod imap_smtp;
 

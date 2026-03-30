@@ -6,4 +6,4 @@ mod message;
 pub use account::Account;
 pub use error::CoreError;
 pub use folder::{Folder, SpecialUse};
-pub use message::{Address, Attachment, Envelope, Flag, Message, OutgoingMessage};
+pub use message::{Address, Attachment, Envelope, FetchedMessage, Flag, Message, OutgoingMessage};

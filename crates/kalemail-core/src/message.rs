@@ -54,6 +54,13 @@ pub struct Attachment {
     pub content_id: Option<String>,
 }
 
+/// Message with raw MIME bytes for backend use (not sent to frontend)
+#[derive(Debug, Clone)]
+pub struct FetchedMessage {
+    pub message: Message,
+    pub raw_mime: Vec<u8>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OutgoingMessage {
     pub to: Vec<Address>,

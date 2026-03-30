@@ -2,6 +2,7 @@ import { createSignal, onMount } from "solid-js";
 import { setView } from "../stores/uiStore";
 import { commands } from "../lib/commands";
 import { loadFolders } from "../stores/mailStore";
+import { textOnlyMode, setTextOnlyMode, loadExternalImages, setLoadExternalImages } from "../stores/settingsStore";
 
 type Security = "starttls" | "tls" | "none";
 
@@ -193,6 +194,37 @@ export default function SettingsView() {
               >
                 {addStatus() === "adding" ? "Adding..." : "Add Account"}
               </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="settings-section">
+          <h3 class="settings-section-title">Email Display</h3>
+          <p class="settings-description">
+            Control how email content is rendered.
+          </p>
+          <div class="form">
+            <div class="form-row">
+              <label class="form-checkbox">
+                <input
+                  type="checkbox"
+                  checked={textOnlyMode()}
+                  onChange={(e) => setTextOnlyMode(e.currentTarget.checked)}
+                />
+                <span>Text-only mode</span>
+              </label>
+              <p class="settings-hint">Always display emails as plain text, even when HTML is available.</p>
+            </div>
+            <div class="form-row">
+              <label class="form-checkbox">
+                <input
+                  type="checkbox"
+                  checked={loadExternalImages()}
+                  onChange={(e) => setLoadExternalImages(e.currentTarget.checked)}
+                />
+                <span>Load external images</span>
+              </label>
+              <p class="settings-hint">Automatically load remote images. When off, external images are blocked to prevent tracking.</p>
             </div>
           </div>
         </div>

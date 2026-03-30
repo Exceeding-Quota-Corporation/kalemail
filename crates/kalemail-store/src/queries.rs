@@ -179,6 +179,21 @@ impl Store {
         })
     }
 
+    pub fn get_raw_mime(&self, envelope_id: i64) -> Result<Option<Vec<u8>>, StoreError> {
+        self.with_conn(|conn| {
+            let result = conn.query_row(
+                "SELECT raw_mime FROM bodies WHERE envelope_id = ?1",
+                rusqlite::params![envelope_id],
+                |row| row.get(0),
+            );
+            match result {
+                Ok(data) => Ok(data),
+                Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+                Err(e) => Err(e.into()),
+            }
+        })
+    }
+
     pub fn insert_attachment(
         &self,
         envelope_id: i64,

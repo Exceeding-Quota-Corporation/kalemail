@@ -2,6 +2,7 @@ import { onMount, onCleanup, For, Show, Switch, Match } from "solid-js";
 import { mailState, loadFolders, selectFolder, selectEnvelope, refreshCurrentFolder, orderedFolders, isPrimary, isDanger, deduplicatedEnvelopes } from "./stores/mailStore";
 import { uiState, isSyncing, getSyncText, getFlashText, getFlashType, setActivePane, handleSyncEvent } from "./stores/uiStore";
 import { composeState } from "./stores/composeStore";
+import { initSettings } from "./stores/settingsStore";
 import { onNewMail, onSyncEvent } from "./lib/events";
 import { initKeyboardHandler } from "./keyboard/handler";
 import CommandPalette from "./components/CommandPalette";
@@ -13,6 +14,7 @@ import SettingsView from "./components/SettingsView";
 function App() {
   onMount(async () => {
     initKeyboardHandler();
+    initSettings();
     await loadFolders();
 
     const unlistenMail = await onNewMail(async () => {

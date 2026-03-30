@@ -1,8 +1,10 @@
 import { For, Show, createEffect, createSignal } from "solid-js";
 import { mailState, toggleThreadExpand, setThreadFocus } from "../stores/mailStore";
 import { composeState } from "../stores/composeStore";
+import { textOnlyMode } from "../stores/settingsStore";
 import { splitQuoted } from "../lib/splitQuoted";
 import ComposeForm from "./ComposeForm";
+import HtmlMessageBody from "./HtmlMessageBody";
 import Timestamp from "./Timestamp";
 import type { Message } from "../types";
 
@@ -66,10 +68,10 @@ export default function ThreadView() {
               </div>
               <Show when={isExpanded()}>
                 <div class="thread-message-body" onClick={(e) => e.stopPropagation()}>
-                  <Show when={msg.text_body} fallback={
+                  <Show when={msg.text_body || msg.html_body} fallback={
                     <div class="thread-message-loading">Loading...</div>
                   }>
-                    <MessageBody text={msg.text_body!} />
+                    <MessageBody message={msg} />
                   </Show>
                 </div>
               </Show>
@@ -84,32 +86,41 @@ export default function ThreadView() {
   );
 }
 
-function MessageBody(props: { text: string }) {
+function MessageBody(props: { message: Message }) {
   const [showQuoted, setShowQuoted] = createSignal(false);
-  const split = () => splitQuoted(props.text);
+  const useHtml = () => !textOnlyMode() && !!props.message.html_body;
+  const split = () => splitQuoted(props.message.text_body ?? "");
 
   return (
-    <>
-      <pre class="message-text">{split().original}</pre>
-      <Show when={split().quoted}>
-        <Show when={!showQuoted()}>
-          <button
-            class="quoted-toggle"
-            onClick={() => setShowQuoted(true)}
-          >
-            ...
-          </button>
+    <Show when={useHtml()} fallback={
+      <>
+        <pre class="message-text">{split().original}</pre>
+        <Show when={split().quoted}>
+          <Show when={!showQuoted()}>
+            <button
+              class="quoted-toggle"
+              onClick={() => setShowQuoted(true)}
+            >
+              ...
+            </button>
+          </Show>
+          <Show when={showQuoted()}>
+            <button
+              class="quoted-toggle"
+              onClick={() => setShowQuoted(false)}
+            >
+              Hide quoted text
+            </button>
+            <pre class="message-text quoted-text">{split().quoted}</pre>
+          </Show>
         </Show>
-        <Show when={showQuoted()}>
-          <button
-            class="quoted-toggle"
-            onClick={() => setShowQuoted(false)}
-          >
-            Hide quoted text
-          </button>
-          <pre class="message-text quoted-text">{split().quoted}</pre>
-        </Show>
-      </Show>
-    </>
+      </>
+    }>
+      <HtmlMessageBody
+        html={props.message.html_body!}
+        envelopeId={props.message.envelope.id}
+        attachments={props.message.attachments}
+      />
+    </Show>
   );
 }

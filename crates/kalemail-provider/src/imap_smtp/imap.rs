@@ -1,7 +1,7 @@
 use async_imap::types::Fetch;
 use chrono::{DateTime, Utc};
 use futures::TryStreamExt;
-use kalemail_core::{Address, Attachment, Envelope, Folder, Message, SpecialUse};
+use kalemail_core::{Address, Attachment, Envelope, FetchedMessage, Folder, Message, SpecialUse};
 use mail_parser::{MessageParser, MimeHeaders};
 use tracing::{debug, warn};
 
@@ -145,7 +145,7 @@ pub async fn fetch_body(
     session: &mut ImapSession,
     folder: &str,
     uid: u32,
-) -> Result<Message, ProviderError> {
+) -> Result<FetchedMessage, ProviderError> {
     session
         .select(folder)
         .await
@@ -221,11 +221,14 @@ pub async fn fetch_body(
         size_bytes: None,
     });
 
-    Ok(Message {
-        envelope,
-        text_body,
-        html_body,
-        attachments,
+    Ok(FetchedMessage {
+        message: Message {
+            envelope,
+            text_body,
+            html_body,
+            attachments,
+        },
+        raw_mime: raw.to_vec(),
     })
 }
 

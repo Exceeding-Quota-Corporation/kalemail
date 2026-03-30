@@ -1,7 +1,7 @@
 use async_trait::async_trait;
 use tokio::sync::mpsc;
 
-use kalemail_core::{Envelope, Flag, Folder, Message, OutgoingMessage};
+use kalemail_core::{Envelope, FetchedMessage, Flag, Folder, OutgoingMessage};
 
 use crate::ProviderError;
 
@@ -23,7 +23,7 @@ pub trait MailProvider: Send + Sync {
         page_size: u32,
     ) -> Result<Vec<Envelope>, ProviderError>;
 
-    async fn get_message(&self, folder: &str, uid: u32) -> Result<Message, ProviderError>;
+    async fn get_message(&self, folder: &str, uid: u32) -> Result<FetchedMessage, ProviderError>;
 
     async fn send_message(&self, message: &OutgoingMessage) -> Result<(), ProviderError>;
 
