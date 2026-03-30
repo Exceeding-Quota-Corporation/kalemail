@@ -56,7 +56,7 @@ const [state, setState] = createStore<MailState>({
 
 export const mailState = state;
 
-const KEY_FOLDER_USES = new Set(["sent", "drafts"]);
+const KEY_FOLDER_USES = new Set(["sent", "drafts", "archive"]);
 
 // Sync key folders (Sent, Drafts) in the background for thread completeness
 function syncKeyFolders() {

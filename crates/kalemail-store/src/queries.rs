@@ -614,6 +614,11 @@ impl Store {
     }
 
     pub fn search_envelopes(&self, query: &str) -> Result<Vec<Envelope>, StoreError> {
+        let fts_query = sanitize_fts_query(query);
+        if fts_query.is_empty() {
+            return Ok(vec![]);
+        }
+
         self.with_conn(|conn| {
             let mut stmt = conn.prepare(
                 "SELECT e.id, e.account_id, e.folder_id, e.uid, e.message_id, e.in_reply_to, e.thread_id, e.subject,
@@ -621,17 +626,53 @@ impl Store {
                         e.is_read, e.is_flagged, e.is_answered, e.has_attachments,
                         e.preview, e.size_bytes
                  FROM envelopes e
-                 JOIN envelopes_fts fts ON fts.rowid = e.id
-                 WHERE envelopes_fts MATCH ?1
-                 ORDER BY rank
+                 WHERE e.id IN (
+                     SELECT fts.rowid FROM envelopes_fts fts WHERE envelopes_fts MATCH ?1
+                     UNION
+                     SELECT bfts.rowid FROM bodies_fts bfts WHERE bodies_fts MATCH ?1
+                 )
+                 ORDER BY e.date DESC
                  LIMIT 50",
             )?;
 
             let results = stmt
-                .query_map(rusqlite::params![query], envelope_from_row)?
+                .query_map(rusqlite::params![fts_query], envelope_from_row)?
                 .collect::<Result<Vec<_>, _>>()?;
 
             Ok(results)
         })
     }
+}
+
+/// Sanitize user input for FTS5 MATCH queries.
+/// Strips special FTS5 operators, joins tokens with spaces (implicit AND),
+/// and appends * to the last token for prefix matching.
+fn sanitize_fts_query(query: &str) -> String {
+    let reserved = ["AND", "OR", "NOT", "NEAR"];
+    let tokens: Vec<&str> = query
+        .split_whitespace()
+        .filter(|t| {
+            !reserved.contains(&t.to_uppercase().as_str())
+        })
+        .map(|t| {
+            // Strip FTS5 special characters
+            t.trim_matches(|c: char| "\"'()*^{}".contains(c))
+        })
+        .filter(|t| !t.is_empty())
+        .collect();
+
+    if tokens.is_empty() {
+        return String::new();
+    }
+
+    // Quote each token and append * to the last for prefix matching
+    let mut parts: Vec<String> = tokens.iter()
+        .map(|t| format!("\"{}\"", t.replace('"', "")))
+        .collect();
+
+    if let Some(last) = parts.last_mut() {
+        last.push('*');
+    }
+
+    parts.join(" ")
 }

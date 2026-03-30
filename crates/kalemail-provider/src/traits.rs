@@ -44,6 +44,13 @@ pub trait MailProvider: Send + Sync {
         add: bool,
     ) -> Result<(), ProviderError>;
 
+    async fn search_messages(
+        &self,
+        folder: &str,
+        folder_id: i64,
+        query: &str,
+    ) -> Result<Vec<Envelope>, ProviderError>;
+
     async fn idle(
         &self,
         folder: &str,

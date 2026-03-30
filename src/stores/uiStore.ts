@@ -8,12 +8,14 @@ export type View = "mail" | "settings";
 interface UiState {
   activePane: Pane;
   paletteOpen: boolean;
+  searchOpen: boolean;
   currentView: View;
 }
 
 const [state, setState] = createStore<UiState>({
   activePane: "list",
   paletteOpen: false,
+  searchOpen: false,
   currentView: "mail",
 });
 
@@ -96,11 +98,23 @@ export function setActivePane(pane: Pane) {
 export function openPalette() {
   log("ui", "openPalette");
   setState("paletteOpen", true);
+  setState("searchOpen", false);
 }
 
 export function closePalette() {
   log("ui", "closePalette");
   setState("paletteOpen", false);
+}
+
+export function openSearch() {
+  log("ui", "openSearch");
+  setState("searchOpen", true);
+  setState("paletteOpen", false);
+}
+
+export function closeSearch() {
+  log("ui", "closeSearch");
+  setState("searchOpen", false);
 }
 
 export function setView(view: View) {

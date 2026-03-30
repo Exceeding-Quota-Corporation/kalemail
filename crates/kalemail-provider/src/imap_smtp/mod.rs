@@ -171,6 +171,18 @@ impl MailProvider for ImapSmtpProvider {
         Ok(())
     }
 
+    async fn search_messages(
+        &self,
+        folder: &str,
+        folder_id: i64,
+        query: &str,
+    ) -> Result<Vec<Envelope>, ProviderError> {
+        let mut session = connect(&self.imap_config).await?;
+        let results = imap::search_messages(&mut session, folder, &self.account_id, folder_id, query).await?;
+        let _ = session.logout().await;
+        Ok(results)
+    }
+
     async fn idle(
         &self,
         folder: &str,

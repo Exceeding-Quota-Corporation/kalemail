@@ -6,6 +6,7 @@ import { initSettings } from "./stores/settingsStore";
 import { onNewMail, onSyncEvent } from "./lib/events";
 import { initKeyboardHandler } from "./keyboard/handler";
 import CommandPalette from "./components/CommandPalette";
+import SearchPalette from "./components/SearchPalette";
 import ComposeForm from "./components/ComposeForm";
 import ThreadView from "./components/ThreadView";
 import Timestamp from "./components/Timestamp";
@@ -49,6 +50,7 @@ function App() {
           <span>h/l panes</span>
           <span>Enter open</span>
           <span>c compose</span>
+          <span>/ search</span>
           <span>Esc back</span>
         </Show>
         <Show when={composeState.isComposing}>
@@ -70,6 +72,7 @@ function App() {
       </div>
 
       <CommandPalette />
+      <SearchPalette />
     </div>
   );
 }

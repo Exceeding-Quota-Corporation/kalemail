@@ -80,6 +80,11 @@ export const commands = {
       invoke<Envelope[]>("search_messages", { query })
     ),
 
+  searchMessagesRemote: (query: string) =>
+    traced("search_messages_remote", { query }, () =>
+      invoke<Envelope[]>("search_messages_remote", { query })
+    ),
+
   getSetting: (key: string) =>
     traced("get_setting", { key }, () =>
       invoke<string | null>("get_setting", { key })

@@ -1,5 +1,5 @@
 import { mailState, selectFolder, selectEnvelope, clearEnvelopeSelection, refreshCurrentFolder, archiveSelected, orderedFolders, deduplicatedEnvelopes, moveThreadFocus, toggleThreadExpand } from "../stores/mailStore";
-import { uiState, setActivePane, setView, openPalette, closePalette } from "../stores/uiStore";
+import { uiState, setActivePane, setView, openPalette, closePalette, openSearch, closeSearch } from "../stores/uiStore";
 import { composeState, startCompose, startReply, startReplyAll, startForward, sendCompose, cancelCompose } from "../stores/composeStore";
 import { log } from "../lib/debug";
 
@@ -65,6 +65,16 @@ function handleKeydown(e: KeyboardEvent) {
       closePalette();
     } else {
       log("keyboard", "palette open, ignoring key", e.key);
+    }
+    return;
+  }
+
+  // When search is open, only handle Escape to close it
+  if (uiState.searchOpen) {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      log("keyboard", "Escape -> closing search");
+      closeSearch();
     }
     return;
   }
@@ -163,6 +173,11 @@ function handleKeydown(e: KeyboardEvent) {
         startForward(mailState.currentMessage);
         setActivePane("message");
       }
+      break;
+    case "/":
+      e.preventDefault();
+      log("keyboard", "/ -> open search");
+      openSearch();
       break;
   }
 }

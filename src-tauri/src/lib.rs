@@ -33,6 +33,7 @@ pub fn run() {
             commands::compose::send_message,
             commands::compose::search_contacts,
             commands::search::search_messages,
+            commands::search::search_messages_remote,
             commands::sync::sync_folder,
             commands::sync::get_setting,
             commands::sync::set_setting,

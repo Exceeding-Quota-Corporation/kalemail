@@ -232,6 +232,65 @@ pub async fn fetch_body(
     })
 }
 
+/// Search messages on the IMAP server using TEXT search.
+pub async fn search_messages(
+    session: &mut ImapSession,
+    folder: &str,
+    account_id: &str,
+    folder_id: i64,
+    query: &str,
+) -> Result<Vec<Envelope>, ProviderError> {
+    session
+        .select(folder)
+        .await
+        .map_err(|e| ProviderError::Imap(format!("SELECT {} failed: {}", folder, e)))?;
+
+    // Escape quotes in query for IMAP TEXT search
+    let escaped = query.replace('\\', "\\\\").replace('"', "\\\"");
+    let search_criteria = format!("TEXT \"{}\"", escaped);
+
+    debug!("IMAP SEARCH {} in {}", search_criteria, folder);
+
+    let uids = session
+        .uid_search(&search_criteria)
+        .await
+        .map_err(|e| ProviderError::Imap(format!("UID SEARCH failed: {}", e)))?;
+
+    if uids.is_empty() {
+        return Ok(vec![]);
+    }
+
+    // Cap to 50 most recent UIDs
+    let mut uid_list: Vec<u32> = uids.into_iter().collect();
+    uid_list.sort_unstable();
+    uid_list.reverse();
+    uid_list.truncate(50);
+
+    let uid_set = uid_list
+        .iter()
+        .map(|u| u.to_string())
+        .collect::<Vec<_>>()
+        .join(",");
+
+    let fetches: Vec<_> = session
+        .uid_fetch(&uid_set, "(UID FLAGS ENVELOPE RFC822.SIZE)")
+        .await
+        .map_err(|e| ProviderError::Imap(format!("UID FETCH failed: {}", e)))?
+        .try_collect()
+        .await
+        .map_err(|e| ProviderError::Imap(format!("UID FETCH stream failed: {}", e)))?;
+
+    let mut envelopes = Vec::new();
+    for fetch in &fetches {
+        if let Some(env) = parse_envelope(fetch, account_id, folder_id) {
+            envelopes.push(env);
+        }
+    }
+
+    envelopes.sort_by(|a, b| b.date.cmp(&a.date));
+    Ok(envelopes)
+}
+
 fn parse_envelope(fetch: &Fetch, account_id: &str, folder_id: i64) -> Option<Envelope> {
     let uid = fetch.uid?;
     let env = fetch.envelope()?;

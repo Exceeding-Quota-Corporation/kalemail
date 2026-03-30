@@ -49,7 +49,7 @@ export default function HtmlMessageBody(props: HtmlMessageBodyProps) {
 
   const allowExternal = () => loadExternalImages() || userAllowed();
 
-  function handleClick(e: MouseEvent) {
+  function handleClick(e: Event) {
     const target = (e.target as Element).closest("a[data-href]");
     if (target) {
       e.preventDefault();
